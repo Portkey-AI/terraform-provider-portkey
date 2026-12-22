@@ -90,6 +90,7 @@ func (d *userDataSource) Configure(_ context.Context, req datasource.ConfigureRe
 	}
 
 	d.client = client
+	rejectOnAIRS(client, "portkey_user", "Users, invitations and workspace membership are managed in Strata Cloud Manager.", &resp.Diagnostics)
 }
 
 // Read refreshes the Terraform state with the latest data.

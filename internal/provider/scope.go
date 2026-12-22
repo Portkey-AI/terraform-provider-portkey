@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/portkey-ai/terraform-provider-portkey/internal/client"
@@ -80,4 +81,17 @@ func importAPIKey(ctx context.Context, c *client.Client, req resource.ImportStat
 		return
 	}
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}
+
+// rejectOnAIRS adds an error when a resource or data source that Prisma AIRS
+// does not expose is used with service account credentials, so the failure is
+// a clear plan-time message rather than a rejected request at apply time.
+func rejectOnAIRS(c *client.Client, name, reason string, diags *diag.Diagnostics) {
+	if c == nil || c.Mode != client.ModeAIRS {
+		return
+	}
+	diags.AddError(
+		name+" is not supported with Prisma AIRS",
+		reason+" Remove it from the configuration, or use api_key authentication against the Portkey API.",
+	)
 }

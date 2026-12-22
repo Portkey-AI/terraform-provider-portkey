@@ -128,6 +128,7 @@ func (d *promptCollectionsDataSource) Configure(_ context.Context, req datasourc
 	}
 
 	d.client = client
+	rejectOnAIRS(client, "portkey_prompt_collections", "The Prisma AIRS Admin API does not expose prompts, prompt partials or prompt collections.", &resp.Diagnostics)
 }
 
 // Read refreshes the Terraform state with the latest data.

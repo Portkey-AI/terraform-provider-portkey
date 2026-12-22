@@ -104,6 +104,7 @@ func (r *workspaceMemberResource) Configure(_ context.Context, req resource.Conf
 	}
 
 	r.client = client
+	rejectOnAIRS(client, "portkey_workspace_member", "Users, invitations and workspace membership are managed in Strata Cloud Manager.", &resp.Diagnostics)
 }
 
 // Create creates the resource and sets the initial Terraform state.

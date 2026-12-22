@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -246,7 +245,7 @@ func (r *mcpIntegrationResource) Read(ctx context.Context, req resource.ReadRequ
 
 	integration, err := r.client.GetMcpIntegration(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.ID.ValueString())
 	if err != nil {
-		if strings.Contains(err.Error(), "404") {
+		if client.IsMissing(err) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -335,7 +334,7 @@ func (r *mcpIntegrationResource) Delete(ctx context.Context, req resource.Delete
 
 	err := r.client.DeleteMcpIntegration(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.ID.ValueString())
 	if err != nil {
-		if strings.Contains(err.Error(), "404") {
+		if client.IsMissing(err) {
 			return
 		}
 		resp.Diagnostics.AddError(

@@ -3,7 +3,6 @@ package provider
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -227,7 +226,7 @@ func (r *mcpIntegrationCapabilitiesResource) Delete(ctx context.Context, req res
 	if len(resets) > 0 {
 		err := r.client.UpdateMcpIntegrationCapabilities(ctx, state.McpIntegrationID.ValueString(), resets)
 		if err != nil {
-			if strings.Contains(err.Error(), "404") {
+			if client.IsMissing(err) {
 				return
 			}
 			resp.Diagnostics.AddError(
@@ -252,7 +251,7 @@ func (r *mcpIntegrationCapabilitiesResource) readCapabilities(ctx context.Contex
 
 	capabilities, err := r.client.GetMcpIntegrationCapabilities(ctx, state.McpIntegrationID.ValueString())
 	if err != nil {
-		if strings.Contains(err.Error(), "404") {
+		if client.IsMissing(err) {
 			return true, diags
 		}
 		diags.AddError(

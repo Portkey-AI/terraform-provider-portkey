@@ -189,21 +189,69 @@ func NewClientWithConfig(cfg ClientConfig) (*Client, error) {
 type APIError struct {
 	StatusCode int
 	Body       string
+	// Mode is the API the response came from. The zero value is treated as
+	// Portkey, which keeps APIErrors built without a client (e.g. in tests)
+	// behaving as they always have.
+	Mode Mode
 }
 
 func (e *APIError) Error() string {
 	return fmt.Sprintf("API request failed with status %d: %s", e.StatusCode, e.Body)
 }
 
-// IsNotFound reports whether the error indicates a missing resource as
-// signalled by the Portkey API. Portkey returns 404 for some endpoints and
-// 403 (errorCode AB03) for others when a referenced resource has been
-// deleted out-of-band — both should be treated as missing-resource by
-// resource Read implementations so Terraform can reconcile state.
+// ErrorCode returns the structured errorCode from the response body
+// (AB01, AB03, AB08, ...), or "" when the body has none. Portkey nests it
+// under "data"; a top-level errorCode is accepted too.
+func (e *APIError) ErrorCode() string {
+	var b struct {
+		ErrorCode string `json:"errorCode"`
+		Data      struct {
+			ErrorCode string `json:"errorCode"`
+		} `json:"data"`
+	}
+	if json.Unmarshal([]byte(e.Body), &b) != nil {
+		return ""
+	}
+	if b.Data.ErrorCode != "" {
+		return b.Data.ErrorCode
+	}
+	return b.ErrorCode
+}
+
+// IsMissing reports whether the error means the requested resource does not
+// exist: Portkey answers 404; Prisma AIRS answers 404 with errorCode AB08.
+//
+// On Prisma AIRS a 404 with any other code (AB02 "invalid request", an HTML
+// "Cannot GET" page) means the request itself was wrong, for example a missing
+// workspace_id, and is deliberately not treated as a deleted resource.
+func IsMissing(err error) bool {
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusNotFound {
+		return false
+	}
+	if apiErr.Mode == ModeAIRS {
+		return apiErr.ErrorCode() == "AB08"
+	}
+	return true
+}
+
+// IsNotFound reports whether a Read should treat the resource as gone so
+// Terraform can reconcile state.
+//
+// Portkey returns 404 for some endpoints and 403 (errorCode AB03) for others
+// when a referenced resource was deleted out-of-band, so both count.
+//
+// Prisma AIRS is stricter. Its 403s are permission or routing problems (the
+// gateway's AUTHZ_DENIED for a route that is not exposed, AB03 for a workspace
+// outside the caller's scope), never a deleted resource, and treating them as
+// one would drop live resources from state. Only 404 AB08 counts there.
 func IsNotFound(err error) bool {
 	var apiErr *APIError
 	if !errors.As(err, &apiErr) {
 		return false
+	}
+	if apiErr.Mode == ModeAIRS {
+		return IsMissing(err)
 	}
 	return apiErr.StatusCode == http.StatusNotFound ||
 		apiErr.StatusCode == http.StatusForbidden
@@ -257,6 +305,7 @@ func (c *Client) doRequest(ctx context.Context, method, path string, body interf
 		return nil, &APIError{
 			StatusCode: resp.StatusCode,
 			Body:       string(respBody),
+			Mode:       c.Mode,
 		}
 	}
 

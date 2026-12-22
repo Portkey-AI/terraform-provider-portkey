@@ -211,7 +211,7 @@ func (r *providerResource) Read(ctx context.Context, req resource.ReadRequest, r
 	provider, err := r.client.GetProvider(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.ID.ValueString(), state.WorkspaceID.ValueString())
 	if err != nil {
 		// Check if it's a 404 (not found)
-		if strings.Contains(err.Error(), "404") {
+		if client.IsMissing(err) {
 			resp.State.RemoveResource(ctx)
 			return
 		}

@@ -185,7 +185,7 @@ func (r *configResource) Create(ctx context.Context, req resource.CreateRequest,
 	}
 
 	// Fetch the full config details
-	config, err := r.client.GetConfig(ctx, createResp.Slug)
+	config, err := r.client.GetConfig(inWorkspace(ctx, plan.WorkspaceID.ValueString()), createResp.Slug)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error reading config after creation",
@@ -230,7 +230,7 @@ func (r *configResource) Read(ctx context.Context, req resource.ReadRequest, res
 	}
 
 	// Get refreshed config value from Portkey
-	config, err := r.client.GetConfig(ctx, state.Slug.ValueString())
+	config, err := r.client.GetConfig(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.Slug.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error Reading Portkey Config",
@@ -336,7 +336,7 @@ func (r *configResource) Update(ctx context.Context, req resource.UpdateRequest,
 		Config: configMap,
 	}
 
-	_, err := r.client.UpdateConfig(ctx, state.Slug.ValueString(), updateReq)
+	_, err := r.client.UpdateConfig(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.Slug.ValueString(), updateReq)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error Updating Portkey Config",
@@ -346,7 +346,7 @@ func (r *configResource) Update(ctx context.Context, req resource.UpdateRequest,
 	}
 
 	// Fetch updated config details
-	config, err := r.client.GetConfig(ctx, state.Slug.ValueString())
+	config, err := r.client.GetConfig(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.Slug.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error reading config after update",
@@ -386,7 +386,7 @@ func (r *configResource) Delete(ctx context.Context, req resource.DeleteRequest,
 	}
 
 	// Delete existing config
-	err := r.client.DeleteConfig(ctx, state.Slug.ValueString())
+	err := r.client.DeleteConfig(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.Slug.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error Deleting Portkey Config",

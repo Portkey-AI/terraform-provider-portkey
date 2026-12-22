@@ -851,7 +851,7 @@ func (r *apiKeyResource) Create(ctx context.Context, req resource.CreateRequest,
 	}
 
 	// Fetch the full API key details
-	apiKey, err := r.client.GetAPIKey(ctx, createResp.ID)
+	apiKey, err := r.client.GetAPIKey(inWorkspaceKey(ctx, plan.WorkspaceID.ValueString(), plan.SubType.ValueString()), createResp.ID)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error reading API key after creation",
@@ -1041,7 +1041,7 @@ func (r *apiKeyResource) Read(ctx context.Context, req resource.ReadRequest, res
 	}
 
 	// Get refreshed API key value from Portkey
-	apiKey, err := r.client.GetAPIKey(ctx, state.ID.ValueString())
+	apiKey, err := r.client.GetAPIKey(inWorkspaceKey(ctx, state.WorkspaceID.ValueString(), state.SubType.ValueString()), state.ID.ValueString())
 	if err != nil {
 		// Portkey returns 404 for deleted keys, but 403 (AB03) for keys
 		// whose owning user has been removed from the organisation. Both
@@ -1463,7 +1463,7 @@ func (r *apiKeyResource) Update(ctx context.Context, req resource.UpdateRequest,
 		updateReq.AlertEmails = client.JSONNull
 	}
 
-	apiKey, err := r.client.UpdateAPIKey(ctx, state.ID.ValueString(), updateReq)
+	apiKey, err := r.client.UpdateAPIKey(inWorkspaceKey(ctx, state.WorkspaceID.ValueString(), state.SubType.ValueString()), state.ID.ValueString(), updateReq)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error Updating Portkey API Key",
@@ -1655,7 +1655,7 @@ func (r *apiKeyResource) Update(ctx context.Context, req resource.UpdateRequest,
 			rotateReq = &client.RotateAPIKeyRequest{KeyTransitionPeriodMs: &v}
 		}
 
-		rotateResp, err := r.client.RotateAPIKey(ctx, state.ID.ValueString(), rotateReq)
+		rotateResp, err := r.client.RotateAPIKey(inWorkspaceKey(ctx, state.WorkspaceID.ValueString(), state.SubType.ValueString()), state.ID.ValueString(), rotateReq)
 		if err != nil {
 			detail := fmt.Sprintf("Could not rotate API key %s: %s", state.ID.ValueString(), err.Error())
 			// 403 from this endpoint almost always means the calling Admin
@@ -1684,7 +1684,7 @@ func (r *apiKeyResource) Update(ctx context.Context, req resource.UpdateRequest,
 		// Without this, Terraform's ModifyPlan marked updated_at Unknown but the
 		// post-apply value would carry the pre-rotation timestamp from
 		// UpdateAPIKey above, producing user-visible drift on the next refresh.
-		refreshed, refreshErr := r.client.GetAPIKey(ctx, state.ID.ValueString())
+		refreshed, refreshErr := r.client.GetAPIKey(inWorkspaceKey(ctx, state.WorkspaceID.ValueString(), state.SubType.ValueString()), state.ID.ValueString())
 		if refreshErr != nil {
 			resp.Diagnostics.AddError(
 				"Error Reading Portkey API Key after rotation",
@@ -1722,7 +1722,7 @@ func (r *apiKeyResource) Delete(ctx context.Context, req resource.DeleteRequest,
 	}
 
 	// Delete existing API key
-	err := r.client.DeleteAPIKey(ctx, state.ID.ValueString())
+	err := r.client.DeleteAPIKey(inWorkspaceKey(ctx, state.WorkspaceID.ValueString(), state.SubType.ValueString()), state.ID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error Deleting Portkey API Key",

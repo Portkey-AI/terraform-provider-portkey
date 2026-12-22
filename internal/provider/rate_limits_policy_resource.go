@@ -193,7 +193,7 @@ func (r *rateLimitsPolicyResource) Create(ctx context.Context, req resource.Crea
 	}
 
 	// Fetch the full policy details
-	policy, err := r.client.GetRateLimitsPolicy(ctx, createResp.ID)
+	policy, err := r.client.GetRateLimitsPolicy(inWorkspace(ctx, plan.WorkspaceID.ValueString()), createResp.ID)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error reading policy after creation",
@@ -232,7 +232,7 @@ func (r *rateLimitsPolicyResource) Read(ctx context.Context, req resource.ReadRe
 	}
 
 	// Get refreshed policy value from Portkey
-	policy, err := r.client.GetRateLimitsPolicy(ctx, state.ID.ValueString())
+	policy, err := r.client.GetRateLimitsPolicy(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.ID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error Reading Portkey Rate Limits Policy",
@@ -294,7 +294,7 @@ func (r *rateLimitsPolicyResource) Update(ctx context.Context, req resource.Upda
 	value := plan.Value.ValueFloat64()
 	updateReq.Value = &value
 
-	policy, err := r.client.UpdateRateLimitsPolicy(ctx, state.ID.ValueString(), updateReq)
+	policy, err := r.client.UpdateRateLimitsPolicy(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.ID.ValueString(), updateReq)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error Updating Portkey Rate Limits Policy",
@@ -332,7 +332,7 @@ func (r *rateLimitsPolicyResource) Delete(ctx context.Context, req resource.Dele
 	}
 
 	// Delete existing policy
-	err := r.client.DeleteRateLimitsPolicy(ctx, state.ID.ValueString())
+	err := r.client.DeleteRateLimitsPolicy(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.ID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error Deleting Portkey Rate Limits Policy",

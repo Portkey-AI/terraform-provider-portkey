@@ -222,9 +222,9 @@ func (c *Client) doRequest(ctx context.Context, method, path string, body interf
 
 	// Allow callers to pass an absolute URL (used by endpoints that build
 	// their own full URL — e.g. the SCIM workspace mapping endpoints).
-	url := path
-	if !strings.HasPrefix(path, "http://") && !strings.HasPrefix(path, "https://") {
-		url = c.BaseURL + path
+	url, err := c.resolveURL(ctx, method, path)
+	if err != nil {
+		return nil, err
 	}
 	req, err := http.NewRequestWithContext(ctx, method, url, reqBody)
 	if err != nil {
@@ -1080,6 +1080,22 @@ func (c *Client) GetAPIKey(ctx context.Context, id string) (*APIKey, error) {
 
 // ListAPIKeys retrieves all API keys
 func (c *Client) ListAPIKeys(ctx context.Context, workspaceID string) ([]APIKey, error) {
+	if c.Mode == ModeAIRS {
+		// AIRS lists service and user keys on separate endpoints.
+		var all []APIKey
+		for _, sub := range []string{"service", "user"} {
+			keys, err := c.listAPIKeys(WithScope(ctx, Scope{APIKeySubType: sub}), workspaceID)
+			if err != nil {
+				return nil, err
+			}
+			all = append(all, keys...)
+		}
+		return all, nil
+	}
+	return c.listAPIKeys(ctx, workspaceID)
+}
+
+func (c *Client) listAPIKeys(ctx context.Context, workspaceID string) ([]APIKey, error) {
 	path := "/api-keys"
 	if workspaceID != "" {
 		path = fmt.Sprintf("/api-keys?workspace_id=%s", workspaceID)

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Prisma AIRS support** — authenticate with a Strata Cloud Manager service account (`client_id`, `client_secret`, `tsg_id`, optional `auth_url`; env `PORTKEY_CLIENT_ID`, `PORTKEY_CLIENT_SECRET`, `PORTKEY_TSG_ID`, `PORTKEY_AUTH_URL`) instead of an API key. Tokens are fetched, cached and refreshed automatically, and bad credentials fail at provider configure time. Requests are routed to the Prisma AIRS admin and workspace APIs. Resources the Prisma AIRS Admin API does not expose (users, invites, workspace members, prompts, prompt partials and collections, organisation defaults, SCIM mappings) fail at plan time with a clear message. See `docs/guides/prisma-airs.md`.
+- `workspace_id` (and `sub_type` for `portkey_api_key`) can be set on the by-ID `config`, `guardrail`, `usage_limits_policy`, `rate_limits_policy` and `api_key` data sources; required with Prisma AIRS authentication.
+
+### Fixed
+- **Guardrails with checks failed with "inconsistent result after apply"** — the API adds `parameters.failOnError` to every check, which the provider reported as a difference from the planned value. It is now ignored unless set in the configuration.
+- **`portkey_integrations` silently returned at most 100 integrations** — the list now follows pages.
+- **`portkey_config`, `portkey_guardrail` and the usage/rate limit policies now drop from state when deleted outside Terraform**, instead of failing the refresh.
+- **"Not found" detection no longer searches error text for `404`** — six resources now use a strict status and error-code check.
+
 ## [0.4.0] - 2026-09-28
 
 ### Fixed

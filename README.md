@@ -70,7 +70,9 @@ This will build and install the provider in your local Terraform plugins directo
 
 ## Authentication
 
-The provider requires a Portkey Admin API key. You can provide this in one of two ways:
+The provider authenticates with either a **Portkey Admin API key** (below) or, for **Prisma AIRS**, a Strata Cloud Manager service account (see [Prisma AIRS](#prisma-airs)). Set one, not both.
+
+For a Portkey Admin API key, you can provide it in one of two ways:
 
 ### Environment Variable (Recommended)
 
@@ -94,6 +96,24 @@ provider "portkey" {
 4. Ensure you have Organization Owner or Admin role
 
 **Note**: Admin API keys provide broad access to your organization. Store them securely and never commit them to version control.
+
+### Prisma AIRS
+
+Prisma AIRS uses a Strata Cloud Manager service account instead of an API key. The provider exchanges the
+credentials for a short-lived access token and refreshes it automatically.
+
+```bash
+export PORTKEY_CLIENT_ID="my-sa@<tsg_id>.iam.panserviceaccount.com"
+export PORTKEY_CLIENT_SECRET="..."
+export PORTKEY_TSG_ID="<tsg_id>"
+```
+
+```hcl
+provider "portkey" {} # reads the PORTKEY_* variables; base_url defaults to the Prisma AIRS API
+```
+
+The service account needs a role at the tenant (for example `superuser`). Not every resource exists in Prisma AIRS,
+and workspaces are created in Strata Cloud Manager: see the [Prisma AIRS guide](docs/guides/prisma-airs.md).
 
 ## Usage Examples
 

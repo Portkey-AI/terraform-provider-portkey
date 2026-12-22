@@ -19,6 +19,10 @@ Use this data source to get information about a Portkey guardrail.
 
 - `slug` (String) The slug of the guardrail to look up.
 
+### Optional
+
+- `workspace_id` (String) Workspace ID the guardrail belongs to. Required with Prisma AIRS authentication, where lookups are scoped to a workspace (use the workspace UUID).
+
 ### Read-Only
 
 - `actions` (String) JSON object defining actions.
@@ -29,4 +33,3 @@ Use this data source to get information about a Portkey guardrail.
 - `status` (String) Status of the guardrail (active, archived).
 - `updated_at` (String) Timestamp when the guardrail was last updated.
 - `version_id` (String) Current version ID of the guardrail.
-- `workspace_id` (String) Workspace ID the guardrail belongs to.

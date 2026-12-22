@@ -136,6 +136,7 @@ func (r *scimWorkspaceMappingResource) Configure(_ context.Context, req resource
 	}
 
 	r.client = c
+	rejectOnAIRS(c, "portkey_scim_workspace_mapping", "The Prisma AIRS Admin API has no SCIM workspace mapping endpoint.", &resp.Diagnostics)
 }
 
 // Create creates the resource and sets the initial Terraform state.

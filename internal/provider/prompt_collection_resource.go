@@ -138,6 +138,7 @@ func (r *promptCollectionResource) Configure(_ context.Context, req resource.Con
 	}
 
 	r.client = client
+	rejectOnAIRS(client, "portkey_prompt_collection", "The Prisma AIRS Admin API does not expose prompts, prompt partials or prompt collections.", &resp.Diagnostics)
 }
 
 // Create creates the resource and sets the initial Terraform state.

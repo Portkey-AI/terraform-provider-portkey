@@ -135,6 +135,7 @@ func (r *userInviteResource) Configure(_ context.Context, req resource.Configure
 	}
 
 	r.client = client
+	rejectOnAIRS(client, "portkey_user_invite", "Users, invitations and workspace membership are managed in Strata Cloud Manager.", &resp.Diagnostics)
 }
 
 // Create creates the resource and sets the initial Terraform state.

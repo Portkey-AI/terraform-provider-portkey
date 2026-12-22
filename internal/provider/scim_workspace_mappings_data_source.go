@@ -118,6 +118,7 @@ func (d *scimWorkspaceMappingsDataSource) Configure(_ context.Context, req datas
 	}
 
 	d.client = c
+	rejectOnAIRS(c, "portkey_scim_workspace_mappings", "The Prisma AIRS Admin API has no SCIM workspace mapping endpoint.", &resp.Diagnostics)
 }
 
 // Read fetches the mappings list from the Portkey API.

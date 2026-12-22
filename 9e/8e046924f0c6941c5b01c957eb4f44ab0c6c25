@@ -1,0 +1,33 @@
+internal/client/client.go
+  s_3619712acba5d9::t_9d984ac1cfebc4 166-169,176-221,227-229,281
+internal/client/errors_test.go
+  s_3619712acba5d9::t_b3afc4e8ff1029 1-108
+internal/provider/mcp_integration_capabilities_resource.go
+  s_3619712acba5d9::t_8e404047db4194 229,254
+internal/provider/prompt_collection_resource.go
+  s_3619712acba5d9::t_8e404047db4194 220,300
+internal/provider/secret_reference_resource.go
+  s_3619712acba5d9::t_8e404047db4194 763,887
+internal/provider/mcp_integration_workspace_access_resource.go
+  s_3619712acba5d9::t_8e404047db4194 155,224,243
+internal/provider/mcp_integration_resource.go
+  s_3619712acba5d9::t_8e404047db4194 249,338
+internal/provider/provider_resource.go
+  s_3619712acba5d9::t_8e404047db4194 214
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "9e8e046924f0c6941c5b01c957eb4f44ab0c6c25",
+  "prompts": {},
+  "sessions": {
+    "s_3619712acba5d9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5894fb06-be53-42b9-babc-eab06f78355e",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Rohit Agarwal <rohit@portkey.ai>"
+    }
+  }
+}

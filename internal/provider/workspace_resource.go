@@ -209,6 +209,20 @@ func (r *workspaceResource) Create(ctx context.Context, req resource.CreateReque
 		return
 	}
 
+	if r.client.Mode == client.ModeAIRS {
+		// Workspace lifecycle belongs to Strata Cloud Manager (the API answers
+		// 403 "Workspaces are managed in Strata Cloud Manager"), so fail with
+		// the workflow that does work rather than the raw rejection.
+		resp.Diagnostics.AddError(
+			"Workspaces are created in Strata Cloud Manager",
+			"Prisma AIRS does not allow creating workspaces through the API. Create the workspace "+
+				"\""+plan.Name.ValueString()+"\" in Strata Cloud Manager, then bring it under Terraform with:\n\n"+
+				"  terraform import portkey_workspace.<name> <workspace-id>\n\n"+
+				"Once imported, its name, description, defaults and limits can be managed here.",
+		)
+		return
+	}
+
 	// Create new workspace
 	createReq := client.CreateWorkspaceRequest{
 		Name:        plan.Name.ValueString(),
@@ -672,6 +686,18 @@ func (r *workspaceResource) Delete(ctx context.Context, req resource.DeleteReque
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if r.client.Mode == client.ModeAIRS {
+		// The API refuses workspace deletion on Prisma AIRS. Forget the
+		// workspace rather than fail, so `terraform destroy` still completes;
+		// it is deliberately not cascaded to dependents.
+		resp.Diagnostics.AddWarning(
+			"Workspace removed from Terraform state only",
+			"Prisma AIRS workspaces are deleted in Strata Cloud Manager. \""+state.Name.ValueString()+
+				"\" was removed from Terraform state but still exists.",
+		)
 		return
 	}
 

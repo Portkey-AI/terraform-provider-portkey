@@ -3,6 +3,10 @@ package client
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -165,5 +169,33 @@ func TestResolveURL_PortkeyUnchanged(t *testing.T) {
 		if err != nil || got != want {
 			t.Errorf("%s: got %q err=%v, want %q", path, got, err, want)
 		}
+	}
+}
+
+func TestListIntegrations_FollowsPages(t *testing.T) {
+	const total = 243
+	var pages []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		pages = append(pages, r.URL.RawQuery)
+		size, _ := strconv.Atoi(r.URL.Query().Get("page_size"))
+		cur, _ := strconv.Atoi(r.URL.Query().Get("current_page"))
+		var items []string
+		for i := cur * size; i < total && i < (cur+1)*size; i++ {
+			items = append(items, fmt.Sprintf(`{"id":"i%d","slug":"s%d"}`, i, i))
+		}
+		_, _ = fmt.Fprintf(w, `{"object":"list","total":%d,"data":[%s]}`, total, strings.Join(items, ","))
+	}))
+	defer srv.Close()
+
+	c := newTestClient(t, srv.URL)
+	got, err := c.ListIntegrations(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != total || len(pages) != 3 {
+		t.Fatalf("got %d integrations over %d requests (%v), want %d over 3", len(got), len(pages), pages, total)
+	}
+	if got[0].ID != "i0" || got[total-1].ID != "i242" {
+		t.Errorf("order/contents wrong: first=%s last=%s", got[0].ID, got[total-1].ID)
 	}
 }

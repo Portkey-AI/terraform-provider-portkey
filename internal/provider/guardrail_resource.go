@@ -178,7 +178,7 @@ func (r *guardrailResource) Create(ctx context.Context, req resource.CreateReque
 	}
 
 	// Fetch the full guardrail details
-	guardrail, err := r.client.GetGuardrail(ctx, createResp.Slug)
+	guardrail, err := r.client.GetGuardrail(inWorkspace(ctx, plan.WorkspaceID.ValueString()), createResp.Slug)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error reading guardrail after creation",
@@ -217,7 +217,7 @@ func (r *guardrailResource) Read(ctx context.Context, req resource.ReadRequest, 
 	}
 
 	// Get refreshed guardrail value from Portkey
-	guardrail, err := r.client.GetGuardrail(ctx, state.Slug.ValueString())
+	guardrail, err := r.client.GetGuardrail(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.Slug.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error Reading Portkey Guardrail",
@@ -294,7 +294,7 @@ func (r *guardrailResource) Update(ctx context.Context, req resource.UpdateReque
 		updateReq.Actions = actions
 	}
 
-	guardrail, err := r.client.UpdateGuardrail(ctx, state.Slug.ValueString(), updateReq)
+	guardrail, err := r.client.UpdateGuardrail(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.Slug.ValueString(), updateReq)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error Updating Portkey Guardrail",
@@ -332,7 +332,7 @@ func (r *guardrailResource) Delete(ctx context.Context, req resource.DeleteReque
 	}
 
 	// Delete existing guardrail
-	err := r.client.DeleteGuardrail(ctx, state.Slug.ValueString())
+	err := r.client.DeleteGuardrail(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.Slug.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error Deleting Portkey Guardrail",

@@ -493,3 +493,32 @@ func TestAllResources_StatePreservation_NoUnnecessaryReplacements(t *testing.T) 
 		})
 	}
 }
+
+// The API adds parameters.failOnError to every check; that must not surface as
+// a diff unless the user set it themselves.
+func TestPreserveChecksFormatting_IgnoresServerAddedFailOnError(t *testing.T) {
+	r := &guardrailResource{}
+	user := `[{"id":"default.wordCount","parameters":{"minWords":1,"maxWords":100}}]`
+
+	for name, api := range map[string]string{
+		"true on create":  `[{"id":"default.wordCount","parameters":{"failOnError":true,"maxWords":100,"minWords":1}}]`,
+		"false on update": `[{"id":"default.wordCount","parameters":{"failOnError":false,"maxWords":100,"minWords":1}}]`,
+	} {
+		if got := r.preserveChecksFormatting(user, api).ValueString(); got != user {
+			t.Errorf("%s: got %s, want the user's value unchanged", name, got)
+		}
+	}
+
+	// A real change still shows up.
+	changed := `[{"id":"default.wordCount","parameters":{"failOnError":true,"maxWords":50,"minWords":1}}]`
+	if got := r.preserveChecksFormatting(user, changed).ValueString(); got != changed {
+		t.Errorf("a genuine change was hidden: %s", got)
+	}
+
+	// A user-set failOnError is kept and compared.
+	withFOE := `[{"id":"default.wordCount","parameters":{"failOnError":true,"maxWords":100,"minWords":1}}]`
+	flipped := `[{"id":"default.wordCount","parameters":{"failOnError":false,"maxWords":100,"minWords":1}}]`
+	if got := r.preserveChecksFormatting(withFOE, flipped).ValueString(); got != flipped {
+		t.Errorf("a user-set failOnError difference was hidden: %s", got)
+	}
+}

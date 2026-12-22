@@ -231,6 +231,11 @@ func (r *configResource) Read(ctx context.Context, req resource.ReadRequest, res
 	// Get refreshed config value from Portkey
 	config, err := r.client.GetConfig(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.Slug.ValueString())
 	if err != nil {
+		// Deleted outside Terraform: drop it from state so the next plan recreates it.
+		if client.IsMissing(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError(
 			"Error Reading Portkey Config",
 			"Could not read Portkey config slug "+state.Slug.ValueString()+": "+err.Error(),

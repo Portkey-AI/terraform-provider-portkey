@@ -25,6 +25,7 @@ var (
 	_ resource.Resource                = &workspaceResource{}
 	_ resource.ResourceWithConfigure   = &workspaceResource{}
 	_ resource.ResourceWithImportState = &workspaceResource{}
+	_ resource.ResourceWithModifyPlan  = &workspaceResource{}
 )
 
 // NewWorkspaceResource is a helper function to simplify the provider implementation.
@@ -739,4 +740,40 @@ func (r *workspaceResource) ImportState(ctx context.Context, req resource.Import
 	// default (defaults apply at plan time, not import or destroy). Seed it
 	// explicitly so an imported workspace behaves like a created one.
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("force_delete"), false)...)
+}
+
+// ModifyPlan rejects name, description and icon changes on Prisma AIRS. Those
+// fields belong to Strata Cloud Manager: the API accepts the update with a 200
+// but ignores it, so without this Terraform would report success and then show
+// the same diff on every plan.
+func (r *workspaceResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if r.client == nil || r.client.Mode != client.ModeAIRS || req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
+		return // not AIRS, or creating or destroying
+	}
+	var plan, state workspaceResourceModel
+	if resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...); resp.Diagnostics.HasError() {
+		return
+	}
+	if resp.Diagnostics.Append(req.State.Get(ctx, &state)...); resp.Diagnostics.HasError() {
+		return
+	}
+	for _, f := range []struct {
+		attr        string
+		plan, state types.String
+	}{
+		{"name", plan.Name, state.Name},
+		{"description", plan.Description, state.Description},
+		{"icon", plan.Icon, state.Icon},
+	} {
+		// Unknown or null planned values are not changes the user asked for.
+		if f.plan.IsNull() || f.plan.IsUnknown() || f.plan.Equal(f.state) {
+			continue
+		}
+		resp.Diagnostics.AddAttributeError(
+			path.Root(f.attr),
+			"Workspace "+f.attr+" is managed in Strata Cloud Manager",
+			"Prisma AIRS ignores "+f.attr+" changes made through the API. Change it in Strata Cloud Manager, "+
+				"then run terraform refresh so the configuration matches.",
+		)
+	}
 }

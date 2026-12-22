@@ -87,6 +87,14 @@ func NewClientWithConfig(cfg ClientConfig) (*Client, error) {
 		return nil, fmt.Errorf("base URL cannot be empty")
 	}
 
+	retryMax := defaultRetryMax
+	if cfg.MaxRetries != nil {
+		retryMax = *cfg.MaxRetries
+		if retryMax < 0 {
+			retryMax = 0
+		}
+	}
+
 	var (
 		mode Mode
 		auth authenticator
@@ -115,17 +123,9 @@ func NewClientWithConfig(cfg ClientConfig) (*Client, error) {
 			return nil, err
 		}
 		mode = ModeAIRS
-		auth = newServiceAccountAuth(cfg.ClientID, cfg.ClientSecret, cfg.TSGID, authURL)
+		auth = newServiceAccountAuth(cfg.ClientID, cfg.ClientSecret, cfg.TSGID, authURL, retryMax)
 	default:
 		return nil, fmt.Errorf("API key cannot be empty")
-	}
-
-	retryMax := defaultRetryMax
-	if cfg.MaxRetries != nil {
-		retryMax = *cfg.MaxRetries
-		if retryMax < 0 {
-			retryMax = 0
-		}
 	}
 
 	retryClient := retryablehttp.NewClient()

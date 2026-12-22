@@ -44,7 +44,7 @@ treat them as experimental and test in a non-production tenant first.
 | `portkey_guardrail` | Tested, organisation-level and workspace-level |
 | `portkey_api_key` | Tested for workspace **service** keys. Workspace keys only; scopes are limited to `completions.write`, `logs.write`, `prompts.render`, `mcp.invoke`, `agents.invoke`. `user` keys are untested. |
 | `portkey_rate_limits_policy` | Routes exist |
-| `portkey_workspace_defaults`, `portkey_workspace_security_settings` | Routes exist. Guardrails in `workspace_defaults` are **UUIDs**, not slugs. |
+| `portkey_workspace_defaults`, `portkey_workspace_security_settings` | Tested. Guardrails in `workspace_defaults` are **UUIDs**, not slugs (reference `portkey_guardrail.x.id`). Your organisation controls which security setting sections workspaces may override; changing a flag in a blocked section fails with `Workspace override is not enabled for the following section(s)`. |
 | `portkey_integration_model_access` | Routes exist |
 | `portkey_mcp_integration`, `..._workspace_access`, `..._capabilities` | Routes exist at organisation level. A workspace-level `portkey_mcp_integration` is likely to need further work. |
 | `portkey_secret_reference` | Routes exist |

@@ -1,0 +1,25 @@
+internal/client/auth_test.go
+  s_3619712acba5d9::t_a228696e3669cf 48,76,102,122
+  s_3619712acba5d9::t_465a094dbf231b 197-294
+internal/client/client.go
+  s_3619712acba5d9::t_a228696e3669cf 89-96
+  s_3619712acba5d9::t_714bb0ad835c78 116
+internal/client/auth.go
+  s_3619712acba5d9::t_714bb0ad835c78 61-62,69,77-78,99-130,137,144,150,156-157,165,170
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "fd53aa933a354bc4fe76ddfca574ef0fe7c1cd58",
+  "prompts": {},
+  "sessions": {
+    "s_3619712acba5d9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5894fb06-be53-42b9-babc-eab06f78355e",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Rohit Agarwal <rohit@portkey.ai>"
+    }
+  }
+}

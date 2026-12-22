@@ -167,7 +167,7 @@ func (r *guardrailResource) Create(ctx context.Context, req resource.CreateReque
 		Actions:     actions,
 	}
 
-	createResp, err := r.client.CreateGuardrail(ctx, createReq)
+	createResp, err := r.client.CreateGuardrail(inWorkspace(ctx, plan.WorkspaceID.ValueString()), createReq)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error creating guardrail",
@@ -218,6 +218,11 @@ func (r *guardrailResource) Read(ctx context.Context, req resource.ReadRequest, 
 	// Get refreshed guardrail value from Portkey
 	guardrail, err := r.client.GetGuardrail(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.Slug.ValueString())
 	if err != nil {
+		// Deleted outside Terraform: drop it from state so the next plan recreates it.
+		if client.IsMissing(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError(
 			"Error Reading Portkey Guardrail",
 			"Could not read Portkey guardrail slug "+state.Slug.ValueString()+": "+err.Error(),
@@ -438,6 +443,7 @@ func (r *guardrailResource) preserveChecksFormatting(oldJSON, newJSON string) ty
 
 	normalizeChecks(oldChecks)
 	normalizeChecks(newChecks)
+	dropServerAddedFailOnError(oldChecks, newChecks)
 
 	oldBytes, _ := json.Marshal(oldChecks)
 	newBytes, _ := json.Marshal(newChecks)
@@ -447,4 +453,22 @@ func (r *guardrailResource) preserveChecksFormatting(oldJSON, newJSON string) ty
 	}
 
 	return types.StringValue(newJSON)
+}
+
+// dropServerAddedFailOnError removes parameters.failOnError from the API's
+// checks wherever the user's checks did not set it. The API fills it in
+// (true on create, false on a later update), which Terraform would otherwise
+// report as a diff or reject as an inconsistent result after apply. A value
+// the user did set is kept and still compared.
+func dropServerAddedFailOnError(userChecks, apiChecks []map[string]interface{}) {
+	for i, api := range apiChecks {
+		apiParams, ok := api["parameters"].(map[string]interface{})
+		if !ok || i >= len(userChecks) {
+			continue
+		}
+		userParams, _ := userChecks[i]["parameters"].(map[string]interface{})
+		if _, userSet := userParams["failOnError"]; !userSet {
+			delete(apiParams, "failOnError")
+		}
+	}
 }

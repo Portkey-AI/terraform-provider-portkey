@@ -19,6 +19,10 @@ Use this data source to get information about a Portkey usage limits policy.
 
 - `id` (String) The ID of the usage limits policy to look up.
 
+### Optional
+
+- `workspace_id` (String) Workspace ID the policy belongs to. Required with Prisma AIRS authentication, where lookups are scoped to a workspace (use the workspace UUID).
+
 ### Read-Only
 
 - `alert_threshold` (Number) Alert threshold.
@@ -33,4 +37,3 @@ Use this data source to get information about a Portkey usage limits policy.
 - `status` (String) Status of the policy (active, archived).
 - `type` (String) Policy type: 'cost' or 'tokens'.
 - `updated_at` (String) Timestamp when the policy was last updated.
-- `workspace_id` (String) Workspace ID the policy belongs to.

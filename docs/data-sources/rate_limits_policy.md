@@ -19,6 +19,10 @@ Use this data source to get information about a Portkey rate limits policy.
 
 - `id` (String) The ID of the rate limits policy to look up.
 
+### Optional
+
+- `workspace_id` (String) Workspace ID the policy belongs to. Required with Prisma AIRS authentication, where lookups are scoped to a workspace (use the workspace UUID).
+
 ### Read-Only
 
 - `conditions` (String) JSON array of conditions.
@@ -30,4 +34,3 @@ Use this data source to get information about a Portkey rate limits policy.
 - `unit` (String) Rate unit: 'rpm', 'rph', or 'rpd'.
 - `updated_at` (String) Timestamp when the policy was last updated.
 - `value` (Number) Rate limit value.
-- `workspace_id` (String) Workspace ID the policy belongs to.

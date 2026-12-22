@@ -36,7 +36,10 @@ const (
 type Client struct {
 	BaseURL    string
 	APIKey     string
+	Mode       Mode
 	HTTPClient *http.Client
+
+	auth authenticator
 }
 
 // ClientConfig controls how the Portkey API client connects and retries.
@@ -47,10 +50,18 @@ type Client struct {
 //
 // Named ClientConfig (rather than Config) to avoid collision with the
 // existing Config type representing Portkey gateway configurations.
+//
+// Authentication: set APIKey (Portkey), or ClientID, ClientSecret and TSGID
+// (Prisma AIRS service account), but not both. AuthURL overrides the token
+// endpoint for non-production Prisma AIRS environments.
 type ClientConfig struct {
-	BaseURL    string
-	APIKey     string
-	MaxRetries *int
+	BaseURL      string
+	APIKey       string
+	ClientID     string
+	ClientSecret string
+	TSGID        string
+	AuthURL      string
+	MaxRetries   *int
 }
 
 // NewClient creates a new Portkey API client with default retry settings.
@@ -74,7 +85,28 @@ func NewClientWithConfig(cfg ClientConfig) (*Client, error) {
 	if cfg.BaseURL == "" {
 		return nil, fmt.Errorf("base URL cannot be empty")
 	}
-	if cfg.APIKey == "" {
+
+	var (
+		mode Mode
+		auth authenticator
+	)
+	hasSA := cfg.ClientID != "" || cfg.ClientSecret != "" || cfg.TSGID != ""
+	switch {
+	case cfg.APIKey != "" && hasSA:
+		return nil, fmt.Errorf("set either an API key or service account credentials (client ID, client secret, TSG ID), not both")
+	case cfg.APIKey != "":
+		mode, auth = ModePortkey, apiKeyAuth{key: cfg.APIKey}
+	case hasSA:
+		if cfg.ClientID == "" || cfg.ClientSecret == "" || cfg.TSGID == "" {
+			return nil, fmt.Errorf("service account auth requires client ID, client secret and TSG ID")
+		}
+		authURL := cfg.AuthURL
+		if authURL == "" {
+			authURL = DefaultAIRSAuthURL
+		}
+		mode = ModeAIRS
+		auth = newServiceAccountAuth(cfg.ClientID, cfg.ClientSecret, cfg.TSGID, authURL)
+	default:
 		return nil, fmt.Errorf("API key cannot be empty")
 	}
 
@@ -114,7 +146,9 @@ func NewClientWithConfig(cfg ClientConfig) (*Client, error) {
 	return &Client{
 		BaseURL:    cfg.BaseURL,
 		APIKey:     cfg.APIKey,
+		Mode:       mode,
 		HTTPClient: retryClient.StandardClient(),
+		auth:       auth,
 	}, nil
 }
 
@@ -172,7 +206,14 @@ func (c *Client) doRequest(ctx context.Context, method, path string, body interf
 	}
 
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("x-portkey-api-key", c.APIKey)
+	auth := c.auth
+	if auth == nil {
+		// Clients built without NewClientWithConfig (e.g. struct literals in tests).
+		auth = apiKeyAuth{key: c.APIKey}
+	}
+	if err := auth.apply(ctx, req); err != nil {
+		return nil, err
+	}
 
 	resp, err := c.HTTPClient.Do(req)
 	if err != nil {

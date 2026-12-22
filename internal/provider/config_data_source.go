@@ -68,7 +68,8 @@ func (d *configDataSource) Schema(_ context.Context, _ datasource.SchemaRequest,
 				Computed:    true,
 			},
 			"workspace_id": schema.StringAttribute{
-				Description: "Workspace ID the config belongs to.",
+				Description: "Workspace ID the config belongs to. Required with Prisma AIRS authentication, where lookups are scoped to a workspace (use the workspace UUID).",
+				Optional:    true,
 				Computed:    true,
 			},
 			"is_default": schema.BoolAttribute{
@@ -123,7 +124,12 @@ func (d *configDataSource) Read(ctx context.Context, req datasource.ReadRequest,
 		return
 	}
 
-	config, err := d.client.GetConfig(ctx, state.Slug.ValueString())
+	if d.client.Mode == client.ModeAIRS && state.WorkspaceID.ValueString() == "" {
+		resp.Diagnostics.AddError("workspace_id is required", "With Prisma AIRS authentication, "+"portkey_config"+" lookups need workspace_id (the workspace UUID).")
+		return
+	}
+	configWorkspaceID := state.WorkspaceID
+	config, err := d.client.GetConfig(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.Slug.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Unable to Read Portkey Config",
@@ -157,6 +163,10 @@ func (d *configDataSource) Read(ctx context.Context, req datasource.ReadRequest,
 	}
 
 	// Set state
+	// Keep the workspace the user asked about even if the API reports it in another form.
+	if !configWorkspaceID.IsNull() && !configWorkspaceID.IsUnknown() {
+		state.WorkspaceID = configWorkspaceID
+	}
 	diags := resp.State.Set(ctx, &state)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {

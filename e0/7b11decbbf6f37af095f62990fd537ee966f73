@@ -1,0 +1,62 @@
+internal/provider/users_data_source.go
+  s_3619712acba5d9::t_f0b7100cc799a9 152
+internal/provider/prompt_collections_data_source.go
+  s_3619712acba5d9::t_a6d68220b5620d 131
+internal/provider/scim_workspace_mappings_data_source.go
+  s_3619712acba5d9::t_f0b7100cc799a9 121
+internal/provider/scope.go
+  s_3619712acba5d9::t_a6d68220b5620d 6-7,23-34
+  s_3619712acba5d9::t_7958128cb453a0 35
+internal/provider/prompt_partials_data_source.go
+  s_3619712acba5d9::t_a6d68220b5620d 112
+internal/provider/prompt_partial_resource.go
+  s_3619712acba5d9::t_a6d68220b5620d 135
+internal/provider/prompt_collection_resource.go
+  s_3619712acba5d9::t_a6d68220b5620d 141
+internal/provider/scim_workspace_mapping_resource.go
+  s_3619712acba5d9::t_f0b7100cc799a9 139
+internal/provider/airs_support_test.go
+  s_a77e794d67e217::t_8f5fb9f4337a52 1-100
+internal/provider/organisation_defaults_resource.go
+  s_3619712acba5d9::t_f0b7100cc799a9 133
+internal/provider/prompt_resource.go
+  s_3619712acba5d9::t_a6d68220b5620d 156
+internal/provider/user_invite_resource.go
+  s_3619712acba5d9::t_a6d68220b5620d 138
+internal/provider/user_data_source.go
+  s_3619712acba5d9::t_a6d68220b5620d 93
+internal/provider/prompt_collection_data_source.go
+  s_3619712acba5d9::t_a6d68220b5620d 109
+internal/provider/prompts_data_source.go
+  s_3619712acba5d9::t_a6d68220b5620d 127
+internal/provider/prompt_data_source.go
+  s_3619712acba5d9::t_a6d68220b5620d 140
+internal/provider/prompt_partial_data_source.go
+  s_3619712acba5d9::t_a6d68220b5620d 114
+internal/provider/workspace_member_resource.go
+  s_3619712acba5d9::t_a6d68220b5620d 107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "e07b11decbbf6f37af095f62990fd537ee966f73",
+  "prompts": {},
+  "sessions": {
+    "s_3619712acba5d9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5894fb06-be53-42b9-babc-eab06f78355e",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Rohit Agarwal <rohit@portkey.ai>"
+    },
+    "s_a77e794d67e217": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8a6eb076-c130-47fe-b350-a7824d25020b",
+        "model": "gemini-4-neon"
+      },
+      "human_author": "Rohit Agarwal <rohit@portkey.ai>"
+    }
+  }
+}

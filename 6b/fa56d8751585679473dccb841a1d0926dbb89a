@@ -1,0 +1,109 @@
+internal/provider/provider_auth_test.go
+  s_3619712acba5d9::t_e148c72a6f593e 302
+  s_3619712acba5d9::t_0523aa3e0a56b6 20-24,29-31,46-48,59-67,107-109,156-186,188-301,303-344,346-366
+  s_3619712acba5d9::t_0f4ff6ba5d3f60 19
+internal/client/auth_test.go
+  s_3619712acba5d9::t_aa864589f4095c 104-108,112-113,117-120,175-179,209-238,240-418
+  s_3619712acba5d9::t_38eeea10e7e5e4 239
+  s_3619712acba5d9::t_cae6cceb846fae 194,202
+internal/provider/provider.go
+  s_3619712acba5d9::t_6bd4804692041d 5-7,10,293,312-313,335-336,404-405,408-414
+  s_3619712acba5d9::t_0523aa3e0a56b6 406-407
+  s_3619712acba5d9::t_681817b592b4cc 125-133,135,211,214,268-287,314-329
+  s_3619712acba5d9::t_a18fd0fafa8e99 86,415
+internal/client/auth.go
+  s_3619712acba5d9::t_5d30d4f249413f 26,62-64,91,118,125-130,137-143,145,149-176,182-189
+internal/client/client.go
+  s_3619712acba5d9::t_afff18cf667834 10,108-110,3364-3381
+  s_3619712acba5d9::t_7163fee2814ae8 288-290,1150,1154-1158,1160-1168
+  s_3619712acba5d9::t_9d984ac1cfebc4 170-173,180-198,214,217-221,225-234,252-261,267-269,322
+internal/client/routes.go
+  s_3619712acba5d9::t_67f24df9c171cc 117,132
+  s_3619712acba5d9::t_a23c04626e3b23 1-71,75-79,81-91,97-116,118-121,123-124,131,134,136-157,161-167,171-185
+internal/provider/usage_limits_policy_resource.go
+  s_3619712acba5d9::t_51f56abec57089 254,293,374,412
+internal/client/routes_test.go
+  s_3619712acba5d9::t_ae29de216d0229 1-5,7-9,11-32,38-82,84-97,152-169
+internal/provider/api_key_resource.go
+  s_3619712acba5d9::t_51f56abec57089 854,1044,1466,1658,1687,1725
+internal/provider/config_resource.go
+  s_3619712acba5d9::t_51f56abec57089 188,233,339,349,389
+internal/provider/scope.go
+  s_3619712acba5d9::t_51f56abec57089 1-5,8-22
+  s_3619712acba5d9::t_a6d68220b5620d 6-7,23-34
+  s_3619712acba5d9::t_7958128cb453a0 35
+internal/provider/guardrail_resource.go
+  s_3619712acba5d9::t_51f56abec57089 181,220,297,335
+internal/provider/provider_resource.go
+  s_3619712acba5d9::t_51f56abec57089 172,211,282,316
+  s_3619712acba5d9::t_8e404047db4194 214
+internal/provider/rate_limits_policy_resource.go
+  s_3619712acba5d9::t_51f56abec57089 196,235,297,335
+internal/client/errors_test.go
+  s_3619712acba5d9::t_b3afc4e8ff1029 1-11,15,22-32,36-77,88-92,94-110,116-119,124-128
+internal/provider/mcp_integration_capabilities_resource.go
+  s_3619712acba5d9::t_8e404047db4194 229,254
+internal/provider/prompt_collection_resource.go
+  s_3619712acba5d9::t_8e404047db4194 221,301
+  s_3619712acba5d9::t_a6d68220b5620d 141
+internal/provider/secret_reference_resource.go
+  s_3619712acba5d9::t_8e404047db4194 763,887
+internal/provider/mcp_integration_resource.go
+  s_3619712acba5d9::t_8e404047db4194 249,338
+internal/provider/users_data_source.go
+  s_3619712acba5d9::t_f0b7100cc799a9 152
+internal/provider/prompt_collections_data_source.go
+  s_3619712acba5d9::t_a6d68220b5620d 131
+internal/provider/scim_workspace_mappings_data_source.go
+  s_3619712acba5d9::t_f0b7100cc799a9 121
+internal/provider/prompt_partials_data_source.go
+  s_3619712acba5d9::t_a6d68220b5620d 112
+internal/provider/prompt_partial_resource.go
+  s_3619712acba5d9::t_a6d68220b5620d 135
+internal/provider/scim_workspace_mapping_resource.go
+  s_3619712acba5d9::t_f0b7100cc799a9 139
+internal/provider/airs_support_test.go
+  s_a77e794d67e217::t_8f5fb9f4337a52 1-100
+internal/provider/organisation_defaults_resource.go
+  s_3619712acba5d9::t_f0b7100cc799a9 133
+internal/provider/prompt_resource.go
+  s_3619712acba5d9::t_a6d68220b5620d 156
+internal/provider/user_invite_resource.go
+  s_3619712acba5d9::t_a6d68220b5620d 138
+internal/provider/user_data_source.go
+  s_3619712acba5d9::t_a6d68220b5620d 93
+internal/provider/prompt_collection_data_source.go
+  s_3619712acba5d9::t_a6d68220b5620d 109
+internal/provider/prompts_data_source.go
+  s_3619712acba5d9::t_a6d68220b5620d 127
+internal/provider/prompt_data_source.go
+  s_3619712acba5d9::t_a6d68220b5620d 140
+internal/provider/prompt_partial_data_source.go
+  s_3619712acba5d9::t_a6d68220b5620d 114
+internal/provider/workspace_member_resource.go
+  s_3619712acba5d9::t_a6d68220b5620d 107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "6bfa56d8751585679473dccb841a1d0926dbb89a",
+  "prompts": {},
+  "sessions": {
+    "s_3619712acba5d9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5894fb06-be53-42b9-babc-eab06f78355e",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Rohit Agarwal <rohit@portkey.ai>"
+    },
+    "s_a77e794d67e217": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8a6eb076-c130-47fe-b350-a7824d25020b",
+        "model": "gemini-4-neon"
+      },
+      "human_author": "Rohit Agarwal <rohit@portkey.ai>"
+    }
+  }
+}

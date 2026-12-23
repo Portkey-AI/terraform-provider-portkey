@@ -1,0 +1,21 @@
+internal/provider/guardrail_resource.go
+  s_3619712acba5d9::t_c355ad6bf1c42b 171
+docs/guides/prisma-airs.md
+  s_3619712acba5d9::t_d3d949b8ab9d7c 43,49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "5fdbc9ba8c6c2e91f3cc33efe973077423574852",
+  "prompts": {},
+  "sessions": {
+    "s_3619712acba5d9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5894fb06-be53-42b9-babc-eab06f78355e",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Rohit Agarwal <rohit@portkey.ai>"
+    }
+  }
+}

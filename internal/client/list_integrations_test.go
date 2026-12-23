@@ -75,6 +75,12 @@ func TestListIntegrations_StopConditions(t *testing.T) {
 			if len(got) != tc.wantItems || requests.Load() != tc.wantRequests {
 				t.Errorf("got %d items in %d requests, want %d in %d", len(got), requests.Load(), tc.wantItems, tc.wantRequests)
 			}
+			// Pages are joined in order, with nothing repeated or skipped.
+			for i, in := range got {
+				if want := fmt.Sprintf("i%d", i); in.ID != want {
+					t.Fatalf("item %d is %s, want %s", i, in.ID, want)
+				}
+			}
 		})
 	}
 }

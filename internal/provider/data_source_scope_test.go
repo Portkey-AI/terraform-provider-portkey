@@ -167,3 +167,78 @@ func TestAPIKeyDataSource_AIRSNeedsSubTypeAndKeepsTheConfiguredValues(t *testing
 		t.Errorf("state workspace_id=%q sub_type=%q, want the configured values", ws, sub)
 	}
 }
+
+// The API may report the workspace in another form than the one the user wrote
+// (slug versus UUID). Terraform rejects a data source that hands back a
+// different value for something the user configured, so the configured one has
+// to survive. This needs a successful response: with an error response Read
+// stops before that step, which is why it was previously unguarded.
+func TestDataSources_KeepTheConfiguredWorkspaceWhenTheAPIReportsAnotherForm(t *testing.T) {
+	ws := testWorkspaceID
+	cases := []struct {
+		name  string
+		build func(c *client.Client) datasource.DataSource
+		attrs map[string]string
+		body  string
+	}{
+		{"config", func(c *client.Client) datasource.DataSource { return &configDataSource{client: c} },
+			map[string]string{"slug": "pc-x"},
+			`{"id":"c1","name":"n","slug":"pc-x","workspace_id":"ws-slug-form","config":{"retry":{"attempts":1}}}`},
+		{"guardrail", func(c *client.Client) datasource.DataSource { return &guardrailDataSource{client: c} },
+			map[string]string{"slug": "pg-x"},
+			`{"id":"g1","name":"n","slug":"pg-x","workspace_id":"ws-slug-form","checks":[{"id":"default.wordCount"}],"actions":{"onFail":"log"}}`},
+		{"usage limits policy", func(c *client.Client) datasource.DataSource { return &usageLimitsPolicyDataSource{client: c} },
+			map[string]string{"id": "p1"},
+			`{"id":"p1","name":"n","type":"cost","workspace_id":"ws-slug-form","status":"active","credit_limit":1,"conditions":[],"group_by":[]}`},
+		{"rate limits policy", func(c *client.Client) datasource.DataSource { return &rateLimitsPolicyDataSource{client: c} },
+			map[string]string{"id": "p1"},
+			`{"id":"p1","name":"n","type":"requests","unit":"rpm","value":1,"workspace_id":"ws-slug-form","status":"active","conditions":[],"group_by":[]}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			attrs := map[string]string{"workspace_id": ws}
+			for k, v := range tc.attrs {
+				attrs[k] = v
+			}
+			resp, reqs := dsRun(t, tc.build, true, attrs, tc.body)
+			if resp.Diagnostics.HasError() {
+				t.Fatalf("unexpected errors (requests %v): %v", reqs, resp.Diagnostics)
+			}
+			var got string
+			resp.State.GetAttribute(context.Background(), path.Root("workspace_id"), &got)
+			if got != ws {
+				t.Errorf("state workspace_id = %q, want the configured %q (the API said ws-slug-form)", got, ws)
+			}
+		})
+	}
+}
+
+// With a Portkey key neither attribute is an input, so sub_type alone must be
+// rejected too; otherwise the preserve step would write an unchecked value into
+// state over what the API reported.
+func TestAPIKeyDataSource_PortkeyRejectsSubTypeAlone(t *testing.T) {
+	build := func(c *client.Client) datasource.DataSource { return &apiKeyDataSource{client: c} }
+	resp, reqs := dsRun(t, build, false, map[string]string{"id": "k1", "sub_type": "service"}, "")
+	if !resp.Diagnostics.HasError() || !strings.Contains(resp.Diagnostics[0].Summary(), "only used with Prisma AIRS") || len(reqs) != 0 {
+		t.Errorf("want a clear error and no request, got %v / %v", resp.Diagnostics, reqs)
+	}
+}
+
+// An empty string is the same as not set: it must not trip the Portkey-mode
+// rejection, and with AIRS it counts as missing.
+func TestDataSources_EmptyWorkspaceIDCountsAsUnset(t *testing.T) {
+	build := func(c *client.Client) datasource.DataSource { return &configDataSource{client: c} }
+	resp, reqs := dsRun(t, build, false, map[string]string{"slug": "pc-x", "workspace_id": ""}, "")
+	for _, d := range resp.Diagnostics {
+		if strings.Contains(d.Summary(), "only used with Prisma AIRS") {
+			t.Errorf("an empty workspace_id must not be rejected on Portkey: %v", d)
+		}
+	}
+	if len(reqs) == 0 || reqs[0] != "GET /configs/pc-x" {
+		t.Errorf("requests = %v, want the plain Portkey lookup", reqs)
+	}
+	resp, reqs = dsRun(t, build, true, map[string]string{"slug": "pc-x", "workspace_id": ""}, "")
+	if !resp.Diagnostics.HasError() || !strings.Contains(resp.Diagnostics[0].Summary(), "workspace_id is required") || len(reqs) != 0 {
+		t.Errorf("on AIRS an empty workspace_id is missing: %v / %v", resp.Diagnostics, reqs)
+	}
+}

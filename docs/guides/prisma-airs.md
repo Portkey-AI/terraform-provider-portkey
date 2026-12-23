@@ -70,7 +70,7 @@ resource "portkey_workspace" "team" {
 }
 ```
 
-- `terraform destroy` removes the workspace from state only, with a warning. It is not deleted.
+- `terraform destroy` removes the workspace from state only, with a warning. It is not deleted, and `force_delete` is ignored: nothing inside the workspace is deleted either. Resources in your configuration are still destroyed through their own entries.
 - Changing `name` or `description` is rejected at plan time: Prisma AIRS ignores those changes made through the
   API. Change them in Strata Cloud Manager and make the configuration match. Removing `description` from the
   configuration counts as a change, so after importing a workspace that has a description, set it to the same value.

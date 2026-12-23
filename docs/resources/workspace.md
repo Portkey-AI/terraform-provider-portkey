@@ -86,7 +86,7 @@ Set `force_delete = true` to have the provider delete all dependent resources (p
 
 ### Optional
 
-- `force_delete` (Boolean) If true, automatically deletes all dependent resources (prompts, prompt partials, configs, guardrails, virtual keys) before deleting the workspace — including resources created outside Terraform. This is a Terraform-only convenience flag; the Portkey API does not support cascade deletion natively. Default: `false`, so a workspace holding dependents fails to delete with `409 AB07` rather than silently destroying resources Terraform does not manage.
+- `force_delete` (Boolean) If true, automatically deletes all dependent resources (prompts, prompt partials, configs, guardrails, virtual keys) before deleting the workspace — including resources created outside Terraform. This is a Terraform-only convenience flag; the Portkey API does not support cascade deletion natively. Default: `false`, so a workspace holding dependents fails to delete with `409 AB07` rather than silently destroying resources Terraform does not manage. Ignored with Prisma AIRS authentication, where destroying a workspace only removes it from state.
 - `description` (String) Description of the workspace.
 - `icon` (String) Emoji icon for the workspace. When set, the Portkey UI displays this icon alongside the workspace name. The API prepends the icon to the name in responses; the provider handles this transparently. Set to an empty string to clear the icon.
 - `metadata` (Map of String) Custom metadata to attach to the workspace. This metadata can be used for tracking, observability, and identifying workspaces. All API keys created in this workspace will inherit this metadata by default.

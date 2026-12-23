@@ -572,3 +572,26 @@ func TestPreserveChecksFormatting_UserSetFailOnErrorIsComparedNotDropped(t *test
 		t.Errorf("a flipped user-set failOnError must be reported: got %s", got)
 	}
 }
+
+// The API can return more checks than the user wrote (added elsewhere); the
+// normaliser pairs checks by position and must not run off the end.
+func TestPreserveChecksFormatting_APIHasMoreChecksThanTheUserWrote(t *testing.T) {
+	r := &guardrailResource{}
+	user := `[{"id":"a"}]`
+	api := `[{"id":"a","parameters":{"failOnError":true}},{"id":"b","parameters":{"failOnError":false}}]`
+	got := r.preserveChecksFormatting(user, api).ValueString()
+	if got != api {
+		t.Errorf("an extra check on the server is a real difference and must show: got %s", got)
+	}
+}
+
+// Checks are matched by position, so a reordered response is a difference
+// (never silently treated as equal).
+func TestPreserveChecksFormatting_ReorderedChecksAreADifference(t *testing.T) {
+	r := &guardrailResource{}
+	user := `[{"id":"a","parameters":{"x":1}},{"id":"b"}]`
+	api := `[{"id":"b","parameters":{"failOnError":true}},{"id":"a","parameters":{"failOnError":true,"x":1}}]`
+	if got := r.preserveChecksFormatting(user, api).ValueString(); got != api {
+		t.Errorf("a reordered response must be reported, got %s", got)
+	}
+}

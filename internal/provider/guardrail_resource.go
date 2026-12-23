@@ -462,15 +462,18 @@ func (r *guardrailResource) preserveChecksFormatting(oldJSON, newJSON string) ty
 }
 
 // dropServerAddedFailOnError removes what the API adds to checks on its own,
-// wherever the user's checks did not set it: parameters.failOnError (true on
-// create, false on a later update) and, for a check written without any
-// parameters, the "parameters" object that only holds it. Left in, Terraform
-// would report a diff or reject the apply as an inconsistent result. A value
-// the user did set is kept and still compared.
+// wherever the user's checks did not set it: parameters.failOnError and, for a
+// check written without any parameters, the "parameters" object that only holds
+// it. The server stores true when a check is created without it, stores nothing
+// when one is updated without it, and reports a missing value as false when it
+// is read back. Left in, Terraform would report a diff or reject the apply as
+// an inconsistent result. A value the user did set is kept and still compared.
 //
-// Note this also hides a server-side flip of failOnError that the user never
-// set: an update can leave a guardrail failing open with no Terraform diff.
-// Set failOnError explicitly in the check if fail-closed behaviour matters.
+// Note this also hides the server's flip: after an update that omits
+// failOnError the guardrail reads back as false (failing open) with no
+// Terraform diff. Set failOnError explicitly in the check if fail-closed
+// behaviour matters. The real fix belongs in the API (apply the create default
+// on update, or keep the stored value).
 func dropServerAddedFailOnError(userChecks, apiChecks []map[string]interface{}) {
 	for i, api := range apiChecks {
 		apiParams, ok := api["parameters"].(map[string]interface{})

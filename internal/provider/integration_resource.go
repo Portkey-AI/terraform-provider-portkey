@@ -334,7 +334,7 @@ func (r *integrationResource) Create(ctx context.Context, req resource.CreateReq
 	}
 
 	// Fetch the full integration details
-	integration, err := r.client.GetIntegration(ctx, createResp.Slug)
+	integration, err := r.client.GetIntegration(inWorkspace(ctx, plan.WorkspaceID.ValueString()), createResp.Slug)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error reading integration after creation",
@@ -430,7 +430,7 @@ func (r *integrationResource) Read(ctx context.Context, req resource.ReadRequest
 	}
 
 	// Get refreshed integration value from Portkey
-	integration, err := r.client.GetIntegration(ctx, state.Slug.ValueString())
+	integration, err := r.client.GetIntegration(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.Slug.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error Reading Portkey Integration",
@@ -619,7 +619,7 @@ func (r *integrationResource) Update(ctx context.Context, req resource.UpdateReq
 		}
 	}
 
-	integration, err := r.client.UpdateIntegration(ctx, state.Slug.ValueString(), updateReq)
+	integration, err := r.client.UpdateIntegration(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.Slug.ValueString(), updateReq)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error Updating Portkey Integration",
@@ -700,7 +700,7 @@ func (r *integrationResource) Delete(ctx context.Context, req resource.DeleteReq
 	}
 
 	// Delete existing integration
-	err := r.client.DeleteIntegration(ctx, state.Slug.ValueString())
+	err := r.client.DeleteIntegration(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.Slug.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error Deleting Portkey Integration",

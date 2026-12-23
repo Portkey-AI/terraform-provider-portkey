@@ -28,7 +28,7 @@ Set either `api_key` or the three service account values, never both. The provid
 account has no role at the tenant, the provider fails when it is configured.
 
 `base_url` defaults to `https://api.apps.paloaltonetworks.com` and `auth_url` to
-`https://auth.apps.paloaltonetworks.com/oauth2/access_token`. Override them to target a non-production environment.
+`https://auth.apps.paloaltonetworks.com/oauth2/access_token`. Override them to target a non-production environment. Both must use `https` (plain `http` is accepted only for loopback addresses), because the client secret and the access token are sent to them. The token request does not follow redirects.
 
 ## Supported resources
 
@@ -82,4 +82,24 @@ resource "portkey_workspace" "team" {
 - The by-ID data sources (`portkey_config`, the two policies and `portkey_api_key`) need `workspace_id` (and
   `sub_type` for keys). `portkey_guardrail` takes it only for a workspace-level guardrail; leave it unset to read an
   organisation-level one. With a Portkey API key these attributes cannot be set.
-- Importing a `portkey_api_key` is not supported.
+- Importing: see below. Prisma AIRS looks most objects up inside a workspace, so their import IDs start with the workspace UUID.
+
+## Importing
+
+With Prisma AIRS authentication, objects that live inside a workspace are looked up by workspace as well as identifier, so
+the import ID carries both:
+
+| Resource | Import ID |
+|---|---|
+| `portkey_workspace` | `<workspace-id>` |
+| `portkey_config`, `portkey_usage_limits_policy`, `portkey_rate_limits_policy` | `<workspace-id>:<id-or-slug>` (required) |
+| `portkey_api_key` | `<workspace-id>:<service or user>:<api-key-id>` (required) |
+| `portkey_guardrail`, `portkey_integration`, `portkey_mcp_integration` | `<workspace-id>:<id-or-slug>` for a workspace-level one; just `<id-or-slug>` for an organisation-level one |
+
+```shell
+terraform import portkey_config.example 6f1c2d3e-0000-4000-8000-000000000000:pc-my-config
+terraform import portkey_api_key.example 6f1c2d3e-0000-4000-8000-000000000000:service:3b7e9a10-0000-4000-8000-000000000000
+```
+
+Using the bare form where the workspace is required fails with the format to use. With a Portkey API key the bare form
+is unchanged.

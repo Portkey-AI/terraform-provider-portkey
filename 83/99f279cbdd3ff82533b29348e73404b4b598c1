@@ -1,0 +1,33 @@
+internal/provider/provider_auth_test.go
+  s_3619712acba5d9::t_e148c72a6f593e 302
+  s_3619712acba5d9::t_0523aa3e0a56b6 20-24,29-31,46-48,59-67,107-109,156-186,188-301,303-366
+  s_3619712acba5d9::t_0f4ff6ba5d3f60 19
+internal/client/auth_test.go
+  s_3619712acba5d9::t_aa864589f4095c 104-108,112-113,117-120,175-179,209-238,240-418
+  s_3619712acba5d9::t_38eeea10e7e5e4 239
+internal/provider/provider.go
+  s_3619712acba5d9::t_6bd4804692041d 5-7,10,293,312-313,335-336,404-405,408-414
+  s_3619712acba5d9::t_0523aa3e0a56b6 406-407
+  s_3619712acba5d9::t_681817b592b4cc 125-133,135,211,214,268-287,314-329
+  s_3619712acba5d9::t_a18fd0fafa8e99 86,415
+internal/client/auth.go
+  s_3619712acba5d9::t_5d30d4f249413f 26,62-64,91,118,125-130,137-143,145,149-176,182-189
+internal/client/client.go
+  s_3619712acba5d9::t_afff18cf667834 10,108-110,3250-3267
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "8399f279cbdd3ff82533b29348e73404b4b598c1",
+  "prompts": {},
+  "sessions": {
+    "s_3619712acba5d9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5894fb06-be53-42b9-babc-eab06f78355e",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Rohit Agarwal <rohit@portkey.ai>"
+    }
+  }
+}

@@ -70,8 +70,14 @@ func newServiceAccountAuth(clientID, clientSecret, tsgID, tokenURL string) *serv
 		clientSecret: clientSecret,
 		tsgID:        tsgID,
 		tokenURL:     tokenURL,
-		httpClient:   &http.Client{Timeout: tokenRequestTimeout},
-		now:          time.Now,
+		httpClient: &http.Client{
+			Timeout: tokenRequestTimeout,
+			// The request carries the client secret in a Basic header, which Go
+			// would resend on a same-host redirect, including from https to http.
+			// A token endpoint has no reason to redirect, so a redirect is an error.
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
+		now: time.Now,
 	}
 }
 
@@ -95,6 +101,11 @@ func (a *serviceAccountAuth) accessToken(ctx context.Context) (string, error) {
 	form := url.Values{}
 	form.Set("grant_type", "client_credentials")
 	form.Set("scope", "tsg_id:"+a.tsgID)
+
+	// expires_in runs from when the server issued the token, which is no later
+	// than the response arriving. Counting from before the request is sent keeps
+	// a slow response from making an expired token look fresh.
+	sentAt := a.now()
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.tokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
@@ -142,7 +153,7 @@ func (a *serviceAccountAuth) accessToken(ctx context.Context) (string, error) {
 		margin = lifetime / 2
 	}
 	a.token = tr.AccessToken
-	a.refreshAt = a.now().Add(lifetime - margin)
+	a.refreshAt = sentAt.Add(lifetime - margin)
 	return a.token, nil
 }
 

@@ -366,3 +366,26 @@ func TestConfigure_RejectsInsecureAuthURL(t *testing.T) {
 		t.Errorf("a non-loopback http auth_url must be rejected: %v", resp.Diagnostics)
 	}
 }
+
+// With service account credentials the access token goes to base_url on every
+// request, so plain http is refused even for a Palo Alto host (a hostname check
+// alone would let http://api.apps.paloaltonetworks.com through). An API key
+// against a self-hosted gateway on plain http is unchanged.
+func TestConfigure_ServiceAccountRefusesPlainHTTPBaseURL(t *testing.T) {
+	srv := tokenOK(t)
+	sa := func(base string) map[string]string {
+		return map[string]string{"client_id": "a", "client_secret": "b", "tsg_id": "1", "auth_url": srv.URL, "base_url": base}
+	}
+	for _, base := range []string{"http://api.apps.paloaltonetworks.com", "http://gw.example.com"} {
+		resp := configure(t, sa(base))
+		if !resp.Diagnostics.HasError() || !strings.Contains(diagText(resp), "base_url must use https") {
+			t.Errorf("%s: want a base_url https error, got %q", base, diagText(resp))
+		}
+	}
+	if resp := configure(t, sa("https://api.apps.paloaltonetworks.com")); resp.Diagnostics.HasError() {
+		t.Errorf("https must be accepted: %v", resp.Diagnostics)
+	}
+	if resp := configure(t, map[string]string{"api_key": "k", "base_url": "http://gateway.internal:8787/v1"}); resp.Diagnostics.HasError() {
+		t.Errorf("API key mode must keep allowing plain http: %v", resp.Diagnostics)
+	}
+}

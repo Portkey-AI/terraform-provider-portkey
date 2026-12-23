@@ -105,7 +105,13 @@ func NewClientWithConfig(cfg ClientConfig) (*Client, error) {
 		if authURL == "" {
 			authURL = DefaultAIRSAuthURL
 		}
-		if err := validateAuthURL(authURL); err != nil {
+		if err := requireHTTPS("auth_url", authURL, "the client secret"); err != nil {
+			return nil, err
+		}
+		// The access token goes to the API on every request, so the API URL needs
+		// the same protection as the token endpoint. API key mode is unchanged:
+		// self-hosted Portkey gateways may legitimately use plain http.
+		if err := requireHTTPS("base_url", cfg.BaseURL, "the access token"); err != nil {
 			return nil, err
 		}
 		mode = ModeAIRS
@@ -127,6 +133,10 @@ func NewClientWithConfig(cfg ClientConfig) (*Client, error) {
 	retryClient.RetryWaitMin = defaultRetryWaitMin
 	retryClient.RetryWaitMax = defaultRetryWaitMax
 	retryClient.HTTPClient.Timeout = defaultRequestTimeout
+	// The request is built once, so a retry would resend the credential it was
+	// first given. With an access token that can expire between attempts (slow
+	// attempts plus backoff can outlast the refresh margin), apply it again.
+	retryClient.PrepareRetry = func(req *http.Request) error { return auth.apply(req.Context(), req) }
 	// Silence retryablehttp's default stderr logger; retry visibility
 	// is provided by RequestLogHook below, which uses each request's
 	// context for tflog so messages appear under TF_LOG=DEBUG with the
@@ -3248,13 +3258,13 @@ func (c *Client) DeleteScimWorkspaceMapping(ctx context.Context, id string) erro
 	return err
 }
 
-// validateAuthURL requires the token endpoint to be https, because the service
-// account's client secret is sent to it. Plain http is allowed only for
-// loopback addresses, which keeps local test servers working.
-func validateAuthURL(raw string) error {
+// requireHTTPS checks that a URL that will receive credentials is https. Plain
+// http is allowed only for loopback addresses, which keeps local test servers
+// working. what names the setting in the error ("auth_url", "base_url").
+func requireHTTPS(what, raw, sent string) error {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {
-		return fmt.Errorf("auth_url %q is not a valid URL", raw)
+		return fmt.Errorf("%s %q is not a valid URL", what, raw)
 	}
 	if u.Scheme == "https" {
 		return nil
@@ -3263,5 +3273,5 @@ func validateAuthURL(raw string) error {
 	if u.Scheme == "http" && (host == "localhost" || net.ParseIP(host).IsLoopback()) {
 		return nil
 	}
-	return fmt.Errorf("auth_url must use https (the client secret is sent to it); got %q", u.Scheme+"://"+u.Host)
+	return fmt.Errorf("%s must use https (%s is sent to it); got %q", what, sent, u.Scheme+"://"+u.Host)
 }

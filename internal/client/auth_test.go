@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -414,5 +415,140 @@ func TestNewClientWithConfig_AuthURLMustBeHTTPS(t *testing.T) {
 		if _, err := NewClientWithConfig(sa(bad)); err == nil {
 			t.Errorf("%s should be rejected", bad)
 		}
+	}
+}
+
+// fakeClock is a clock tests can move forward from any goroutine.
+type fakeClock struct {
+	base   time.Time
+	offset atomic.Int64 // nanoseconds
+}
+
+func newFakeClock() *fakeClock { return &fakeClock{base: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)} }
+func (c *fakeClock) now() time.Time {
+	return c.base.Add(time.Duration(c.offset.Load()))
+}
+func (c *fakeClock) advance(d time.Duration) { c.offset.Add(int64(d)) }
+
+// The request is built once, but a retry resends it. If the access token
+// expires between attempts, the retry must carry a fresh one rather than the
+// header the request was first given.
+func TestDoRequest_EachRetryCarriesAFreshTokenWhenTheOldOneExpired(t *testing.T) {
+	clock := newFakeClock()
+	tok := newTokenServer(t, 100, http.StatusOK) // refresh margin is 50s of a 100s token
+
+	var mu sync.Mutex
+	var seen []string
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		seen = append(seen, r.Header.Get("Authorization"))
+		first := len(seen) == 1
+		mu.Unlock()
+		if first {
+			clock.advance(2 * time.Minute) // the first attempt is slow, the token ages out
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer api.Close()
+
+	one := 1
+	c, err := NewClientWithConfig(ClientConfig{BaseURL: api.URL, ClientID: "a", ClientSecret: "b", TSGID: "1", AuthURL: tok.URL, MaxRetries: &one})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.auth.(*serviceAccountAuth).now = clock.now
+
+	if _, err := c.doRequest(context.Background(), http.MethodGet, "/secret-references", nil); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(seen) != 2 || seen[0] != "Bearer tok-1" || seen[1] != "Bearer tok-2" {
+		t.Errorf("Authorization on each attempt = %v, want [Bearer tok-1 Bearer tok-2]", seen)
+	}
+}
+
+// Go resends Authorization on a same-host redirect, including from https to
+// http. The token request carries the client secret, so it must not follow any.
+func TestServiceAccountAuth_DoesNotFollowRedirectsWithTheClientSecret(t *testing.T) {
+	var leaked atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "" {
+			leaked.Add(1)
+		}
+		_, _ = w.Write([]byte(`{"access_token":"stolen","expires_in":900}`))
+	}))
+	defer target.Close()
+	redirector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL, http.StatusTemporaryRedirect)
+	}))
+	defer redirector.Close()
+
+	a := newServiceAccountAuth("id", "secret", "1", redirector.URL)
+	req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+	err := a.apply(context.Background(), req)
+
+	var authErr *AuthError
+	if !errors.As(err, &authErr) || authErr.StatusCode != http.StatusTemporaryRedirect {
+		t.Errorf("a redirect from the token endpoint must be reported as an error, got %v", err)
+	}
+	if leaked.Load() != 0 {
+		t.Errorf("the redirect target received the Basic credentials %d time(s)", leaked.Load())
+	}
+	if got := req.Header.Get("Authorization"); got != "" {
+		t.Errorf("no token may be set after a redirect, got %q", got)
+	}
+}
+
+// expires_in runs from when the token was issued, so counting from when the
+// response arrived lets a slow response make an expired token look fresh.
+func TestServiceAccountAuth_LifetimeCountsFromWhenTheRequestWasSent(t *testing.T) {
+	clock := newFakeClock()
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		clock.advance(15 * time.Second) // the response is delayed by 15s
+		_, _ = w.Write([]byte(`{"access_token":"t","expires_in":20}`))
+	}))
+	defer srv.Close()
+
+	a := newServiceAccountAuth("id", "secret", "1", srv.URL)
+	a.now = clock.now
+	get := func() {
+		req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+		if err := a.apply(context.Background(), req); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	get() // sent at 0s, arrives at 15s; the 20s token (10s margin) is good until 10s
+	get()
+	if calls.Load() != 2 {
+		t.Errorf("token requests = %d, want 2: at 15s the token is already past its refresh time and must not be reused", calls.Load())
+	}
+}
+
+// The access token goes to the API on every request, so a plain-http API URL is
+// refused in service account mode. API key mode is unchanged.
+func TestNewClientWithConfig_ServiceAccountNeedsHTTPSAPIURL(t *testing.T) {
+	sa := func(base string) ClientConfig {
+		return ClientConfig{BaseURL: base, ClientID: "a", ClientSecret: "b", TSGID: "1", AuthURL: "https://auth.example.com/token"}
+	}
+	for _, bad := range []string{"http://api.apps.paloaltonetworks.com", "http://gw.example.com", "ftp://x"} {
+		_, err := NewClientWithConfig(sa(bad))
+		if err == nil || !strings.Contains(err.Error(), "base_url must use https") {
+			t.Errorf("%s: want a base_url https error, got %v", bad, err)
+		}
+	}
+	for _, ok := range []string{"https://api.apps.paloaltonetworks.com", "http://127.0.0.1:9", "http://localhost:8080", "http://[::1]:9"} {
+		if _, err := NewClientWithConfig(sa(ok)); err != nil {
+			t.Errorf("%s should be accepted: %v", ok, err)
+		}
+	}
+	// A self-hosted Portkey gateway on plain http keeps working with an API key.
+	if _, err := NewClientWithConfig(ClientConfig{BaseURL: "http://gateway.internal:8787/v1", APIKey: "k"}); err != nil {
+		t.Errorf("API key mode must be unchanged: %v", err)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -138,32 +139,116 @@ func TestPromptCollection_ReadUsesStrict404OnPortkey(t *testing.T) {
 	}
 }
 
-// IsGone's Portkey leniency is used by the access resources; on AIRS a failed
-// write must not be swallowed as "already deleted" because its body mentions
-// "not found".
-func TestAccessResources_DeleteDoesNotSwallowAIRSErrors(t *testing.T) {
+// airsAccessAPI serves the calls the two access resources make on Delete: a
+// lookup that succeeds (so the resource goes on to write), then a write that
+// answers with the given status and body. It records what was received.
+func airsAccessAPI(t *testing.T, writeStatus int, writeBody string) (*client.Client, func() []string) {
+	t.Helper()
+	return airsServing(t, func(r *http.Request) (int, string) {
+		switch {
+		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/workspaces"):
+			return 200, `{"workspaces":[{"id":"` + testWorkspaceID + `","enabled":true}]}`
+		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/models"):
+			return 200, `{"allow_all_models":false,"models":[{"slug":"m","enabled":true,"is_custom":false},{"slug":"custom-m","enabled":true,"is_custom":true}]}`
+		default: // PUT /workspaces, PUT /models, DELETE /models
+			return writeStatus, writeBody
+		}
+	})
+}
+
+// A failed write must reach the user. The lookup before it succeeds here, so
+// these reach the write handlers, where the error text "not found" once let a
+// 400 pass as "already gone". The previous version of this test failed at the
+// lookup and so could not tell.
+func TestAccessResources_DeleteDoesNotSwallowAIRSWriteErrors(t *testing.T) {
 	ws := testWorkspaceID
 	cases := []struct {
-		name  string
-		build func(c *client.Client) resource.Resource
-		attrs map[string]string
+		name      string
+		build     func(c *client.Client) resource.Resource
+		attrs     map[string]string
+		wantWrite string // the request that must have been attempted
 	}{
-		{"integration_workspace_access", func(c *client.Client) resource.Resource { return &integrationWorkspaceAccessResource{client: c} },
-			map[string]string{"id": "int/" + ws, "integration_id": "int", "workspace_id": ws}},
-		{"integration_model_access", func(c *client.Client) resource.Resource { return &integrationModelAccessResource{client: c} },
-			map[string]string{"id": "int/m", "integration_id": "int", "model_slug": "m"}},
+		{"integration workspace access", func(c *client.Client) resource.Resource { return &integrationWorkspaceAccessResource{client: c} },
+			map[string]string{"id": "int/" + ws, "integration_id": "int", "workspace_id": ws},
+			"PUT /ai_gw/admin/v2/integrations/int/workspaces"},
+		{"integration model access (built-in model)", func(c *client.Client) resource.Resource { return &integrationModelAccessResource{client: c} },
+			map[string]string{"id": "int/m", "integration_id": "int", "model_slug": "m"},
+			"PUT /ai_gw/admin/v2/integrations/int/models"},
+		{"integration model access (custom model)", func(c *client.Client) resource.Resource { return &integrationModelAccessResource{client: c} },
+			map[string]string{"id": "int/custom-m", "integration_id": "int", "model_slug": "custom-m"},
+			"DELETE /ai_gw/admin/v2/integrations/int/models"},
+	}
+	deleteOutcome := func(t *testing.T, c readCase, status int, body string) (attempted []string, errored bool) {
+		api, requests := airsAccessAPI(t, status, body)
+		r := c.build(api)
+		var sresp resource.SchemaResponse
+		r.Schema(context.Background(), resource.SchemaRequest{}, &sresp)
+		state := tfsdk.State{Schema: sresp.Schema, Raw: rawFor(t, sresp, c.attrs)}
+		resp := &resource.DeleteResponse{State: state}
+		r.Delete(context.Background(), resource.DeleteRequest{State: state}, resp)
+		return requests(), resp.Diagnostics.HasError()
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			c := clientAnswering(t, true, 400, `{"data":{"message":"workspace not found","errorCode":"AB01"}}`)
-			r := tc.build(c)
-			var sresp resource.SchemaResponse
-			r.Schema(context.Background(), resource.SchemaRequest{}, &sresp)
-			state := tfsdk.State{Schema: sresp.Schema, Raw: rawFor(t, sresp, tc.attrs)}
-			resp := &resource.DeleteResponse{State: state}
-			r.Delete(context.Background(), resource.DeleteRequest{State: state}, resp)
-			if !resp.Diagnostics.HasError() {
-				t.Error("a 400 whose body mentions 'not found' must be reported, not swallowed")
+			rc := readCase{tc.name, tc.build, tc.attrs}
+
+			// The write fails with a body that merely mentions "not found".
+			got, errored := deleteOutcome(t, rc, 400, `{"data":{"message":"workspace not found","errorCode":"AB01"}}`)
+			wrote := false
+			for _, req := range got {
+				if strings.HasPrefix(req, tc.wantWrite) {
+					wrote = true
+				}
+			}
+			if !wrote {
+				t.Fatalf("the write was never attempted, so this proves nothing: requests = %v, want one starting %q", got, tc.wantWrite)
+			}
+			if !errored {
+				t.Error("a 400 on the write must be reported, not swallowed as already deleted")
+			}
+
+			// A genuine 404 AB08 on the write does mean it is already gone.
+			if _, errored := deleteOutcome(t, rc, 404, airsBodyAB08); errored {
+				t.Error("a 404 AB08 on the write means it is already gone, which is success")
+			}
+		})
+	}
+}
+
+// The integration workspace lookup first tries the ID as given, then resolves a
+// UUID to its slug. A failure in that second step has to be reported as what it
+// is; only a confirmed absence may count as "not found".
+func TestIntegrationWorkspaceAccess_ReadClassifiesAWorkspaceLookupFailure(t *testing.T) {
+	ws := testWorkspaceID
+	build := func(c *client.Client) resource.Resource { return &integrationWorkspaceAccessResource{client: c} }
+	attrs := map[string]string{"id": "int/" + ws, "integration_id": "int", "workspace_id": ws}
+
+	read := func(lookupStatus int, lookupBody string) (removed, errored bool) {
+		c, _ := airsServing(t, func(r *http.Request) (int, string) {
+			if strings.Contains(r.URL.Path, "/integrations/int/workspaces") {
+				return 200, `{"workspaces":[{"id":"some-other-slug","enabled":true}]}` // the UUID is not in the list
+			}
+			return lookupStatus, lookupBody // GET /workspaces/{uuid}
+		})
+		return readOutcome(t, readCase{"integration_workspace_access", build, attrs}, c)
+	}
+
+	for _, tc := range []struct {
+		name        string
+		status      int
+		body        string
+		wantRemoved bool
+	}{
+		{"workspace confirmed missing (404 AB08): the access is gone", 404, airsBodyAB08, true},
+		{"permission denied (403 AUTHZ_DENIED): state is kept", 403, airsBodyAuthzDenied, false},
+		{"out of scope (403 AB03): state is kept", 403, airsBodyAB03, false},
+		{"bad request (404 AB02): state is kept", 404, airsBodyAB02, false},
+		{"server error: state is kept", 500, `{"message":"boom"}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			removed, errored := read(tc.status, tc.body)
+			if removed != tc.wantRemoved || errored == tc.wantRemoved {
+				t.Errorf("removed=%v errored=%v, want removed=%v", removed, errored, tc.wantRemoved)
 			}
 		})
 	}

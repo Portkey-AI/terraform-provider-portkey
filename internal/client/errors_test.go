@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -171,4 +172,59 @@ func TestIsGone(t *testing.T) {
 			}
 		})
 	}
+}
+
+// GetIntegrationWorkspace resolves a workspace UUID to its slug when the UUID is
+// not in the integration's list. A failure of that lookup is "not found" only
+// where that has always been the answer (Portkey) or where the workspace is
+// confirmed missing (AIRS 404 AB08).
+func TestGetIntegrationWorkspace_LookupFailure(t *testing.T) {
+	const uuid = "11111111-1111-4111-8111-111111111111"
+	serve := func(lookupStatus int, lookupBody string) *recorder {
+		return newRecorder(t, func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasSuffix(r.URL.Path, "/integrations/int/workspaces") {
+				_, _ = w.Write([]byte(`{"workspaces":[{"id":"some-other-slug","enabled":true}]}`))
+				return
+			}
+			w.WriteHeader(lookupStatus)
+			_, _ = w.Write([]byte(lookupBody))
+		})
+	}
+
+	t.Run("AIRS", func(t *testing.T) {
+		for _, tc := range []struct {
+			name        string
+			status      int
+			body        string
+			wantMissing bool
+		}{
+			{"workspace confirmed missing", 404, airsAB08, true},
+			{"permission denied by the gateway", 403, airsAuthzDenied, false},
+			{"workspace out of scope", 403, airsAB03, false},
+			{"bad request", 404, airsAB02, false},
+			{"server error", 500, `{"message":"boom"}`, false},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				rec := serve(tc.status, tc.body)
+				_, err := airsClientFor(t, rec.URL).GetIntegrationWorkspace(context.Background(), "int", uuid)
+				if err == nil || IsMissing(err) != tc.wantMissing {
+					t.Fatalf("err=%v IsMissing=%v, want IsMissing=%v", err, IsMissing(err), tc.wantMissing)
+				}
+				var apiErr *APIError
+				if !tc.wantMissing && !errors.As(err, &apiErr) {
+					t.Errorf("the underlying API error must be preserved, got %v", err)
+				}
+			})
+		}
+	})
+
+	t.Run("Portkey keeps its fallback", func(t *testing.T) {
+		for _, status := range []int{403, 404, 500} {
+			rec := serve(status, `{"errorCode":"AB03"}`)
+			_, err := newTestClient(t, rec.URL).GetIntegrationWorkspace(context.Background(), "int", uuid)
+			if !IsMissing(err) {
+				t.Errorf("Portkey %d on the lookup must still read as not found, got %v", status, err)
+			}
+		}
+	})
 }

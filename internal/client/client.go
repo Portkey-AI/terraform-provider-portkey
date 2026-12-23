@@ -2563,7 +2563,15 @@ func (c *Client) GetIntegrationWorkspace(ctx context.Context, integrationSlug, w
 	if len(workspaceID) == 36 && strings.Count(workspaceID, "-") == 4 {
 		workspace, err := c.GetWorkspace(ctx, workspaceID)
 		if err != nil {
-			// If we can't get workspace details, fall back to original error
+			// On Prisma AIRS only a confirmed absence counts as "not found". A
+			// permission denial, a routing problem or a network error says nothing
+			// about whether the workspace exists, and turning it into ErrNotFound
+			// would make a refresh drop the resource from state and a destroy
+			// report success without disabling anything. Portkey keeps its
+			// long-standing fallback.
+			if c.Mode == ModeAIRS && !IsMissing(err) {
+				return nil, fmt.Errorf("looking up workspace %s for integration %s: %w", workspaceID, integrationSlug, err)
+			}
 			return nil, notFoundError("workspace %s not found for integration %s", workspaceID, integrationSlug)
 		}
 

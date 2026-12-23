@@ -1,0 +1,37 @@
+internal/provider/scope_propagation_test.go
+  s_3619712acba5d9::t_a0240f2500910b 1-151
+internal/client/routes.go
+  s_3619712acba5d9::t_8176d7190b0c83 80
+  s_3619712acba5d9::t_1a8c201b38d520 72-74,92-96,122,125-130,133,135,158-160,168-170
+internal/client/routes_test.go
+  s_3619712acba5d9::t_89d761b271c8a9 6
+  s_3619712acba5d9::t_aca15b4bd8327d 33-37,83,98-128,130-151
+  s_3619712acba5d9::t_8176d7190b0c83 129
+internal/client/client.go
+  s_3619712acba5d9::t_1a8c201b38d520 201-203
+  s_3619712acba5d9::t_ffde98352e34b5 848-850,1066-1068,1074,1935-1937,2804-2806
+internal/provider/workspace_resource.go
+  s_3619712acba5d9::t_12c0dcc23001ad 626,639
+internal/provider/mcp_integration_resource.go
+  s_3619712acba5d9::t_12c0dcc23001ad 224,248,306,337
+internal/provider/integration_resource.go
+  s_3619712acba5d9::t_12c0dcc23001ad 337,433,622,703
+internal/client/routing_wiring_test.go
+  s_3619712acba5d9::t_968c98ac0b4cd9 1-176
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "454881175e850a76927b4ef254a9caf0a273fef5",
+  "prompts": {},
+  "sessions": {
+    "s_3619712acba5d9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5894fb06-be53-42b9-babc-eab06f78355e",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Rohit Agarwal <rohit@portkey.ai>"
+    }
+  }
+}

@@ -68,7 +68,7 @@ func (d *configDataSource) Schema(_ context.Context, _ datasource.SchemaRequest,
 				Computed:    true,
 			},
 			"workspace_id": schema.StringAttribute{
-				Description: "Workspace ID the config belongs to. Required with Prisma AIRS authentication, where lookups are scoped to a workspace (use the workspace UUID).",
+				Description: "Workspace ID the config belongs to. Required with Prisma AIRS authentication, where lookups are scoped to a workspace (use the workspace UUID). Not used, and cannot be set, with a Portkey API key.",
 				Optional:    true,
 				Computed:    true,
 			},
@@ -124,8 +124,7 @@ func (d *configDataSource) Read(ctx context.Context, req datasource.ReadRequest,
 		return
 	}
 
-	if d.client.Mode == client.ModeAIRS && state.WorkspaceID.ValueString() == "" {
-		resp.Diagnostics.AddError("workspace_id is required", "With Prisma AIRS authentication, "+"portkey_config"+" lookups need workspace_id (the workspace UUID).")
+	if !checkDataSourceScope(d.client, "portkey_config", state.WorkspaceID, nil, true, &resp.Diagnostics) {
 		return
 	}
 	configWorkspaceID := state.WorkspaceID

@@ -8,6 +8,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/portkey-ai/terraform-provider-portkey/internal/client"
 )
 
@@ -94,4 +95,45 @@ func rejectOnAIRS(c *client.Client, name, reason string, diags *diag.Diagnostics
 		name+" is not supported with Prisma AIRS",
 		reason+" Remove it from the configuration, or use api_key authentication against the Portkey API.",
 	)
+}
+
+// checkDataSourceScope validates workspace_id (and sub_type, for API keys) on
+// the by-ID data sources.
+//
+// With Prisma AIRS authentication these are inputs: lookups are scoped to a
+// workspace, so workspace_id is required unless the data source also exists at
+// organisation level (guardrails). With a Portkey API key they were never
+// inputs, and the API ignores them, so accepting one would only echo back a
+// workspace the object might not be in; they are rejected instead.
+//
+// It returns false if an error was added.
+func checkDataSourceScope(c *client.Client, dataSource string, workspaceID types.String, subType *types.String, workspaceRequired bool, diags *diag.Diagnostics) bool {
+	set := func(v types.String) bool { return !v.IsNull() && !v.IsUnknown() && v.ValueString() != "" }
+
+	if c.Mode != client.ModeAIRS {
+		if set(workspaceID) || (subType != nil && set(*subType)) {
+			diags.AddError(
+				"workspace_id and sub_type are only used with Prisma AIRS",
+				dataSource+" ignores workspace_id and sub_type when authenticating with a Portkey API key, so they cannot be set. Remove them.",
+			)
+			return false
+		}
+		return true
+	}
+
+	if workspaceRequired && !set(workspaceID) {
+		diags.AddError(
+			"workspace_id is required",
+			"With Prisma AIRS authentication, "+dataSource+" lookups need workspace_id (the workspace UUID).",
+		)
+		return false
+	}
+	if subType != nil && !set(*subType) {
+		diags.AddError(
+			"sub_type is required",
+			"With Prisma AIRS authentication, "+dataSource+" lookups need sub_type (service or user).",
+		)
+		return false
+	}
+	return true
 }

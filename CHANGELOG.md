@@ -9,13 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Prisma AIRS support** — authenticate with a Strata Cloud Manager service account (`client_id`, `client_secret`, `tsg_id`, optional `auth_url`; env `PORTKEY_CLIENT_ID`, `PORTKEY_CLIENT_SECRET`, `PORTKEY_TSG_ID`, `PORTKEY_AUTH_URL`) instead of an API key. Tokens are fetched, cached and refreshed automatically, and bad credentials fail at provider configure time. Requests are routed to the Prisma AIRS admin and workspace APIs. Resources the Prisma AIRS Admin API does not expose (users, invites, workspace members, prompts, prompt partials and collections, organisation defaults, SCIM mappings) fail at plan time with a clear message. See `docs/guides/prisma-airs.md`.
-- `workspace_id` (and `sub_type` for `portkey_api_key`) can be set on the by-ID `config`, `guardrail`, `usage_limits_policy`, `rate_limits_policy` and `api_key` data sources; required with Prisma AIRS authentication.
+- `workspace_id` (and `sub_type` for `portkey_api_key`) can be set with Prisma AIRS authentication on the by-ID `config`, `guardrail`, `usage_limits_policy`, `rate_limits_policy` and `api_key` data sources; required with Prisma AIRS authentication, except for `portkey_guardrail`, where leaving it unset reads an organisation-level guardrail. They cannot be set with a Portkey API key.
 
 ### Fixed
 - **Guardrails with checks failed with "inconsistent result after apply"** — the API adds `parameters.failOnError` to every check, which the provider reported as a difference from the planned value. It is now ignored unless set in the configuration.
-- **`portkey_integrations` silently returned at most 100 integrations** — the list now follows pages.
+- **`portkey_integrations` silently returned at most 100 integrations** — the list now follows pages, and fails with an error rather than returning duplicates if the server does not paginate.
 - **`portkey_config`, `portkey_guardrail` and the usage/rate limit policies now drop from state when deleted outside Terraform**, instead of failing the refresh.
-- **"Not found" detection no longer searches error text for `404`** — six resources now use a strict status and error-code check.
+- **"Not found" detection no longer searches error text** — resources decide that something is gone from the response status and error code (Prisma AIRS: 404 with `AB08`), or from a typed `ErrNotFound` for lookups that find nothing in a list, instead of looking for `"404"` or `"not found"` in the message. On Prisma AIRS a 403, a 404 `AB02`, or an error whose body merely mentions "not found" no longer drops a live resource from state or turns a failed write into a silent success. Portkey behaviour is unchanged.
 
 ## [0.4.0] - 2026-09-28
 

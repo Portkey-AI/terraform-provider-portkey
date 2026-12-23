@@ -73,7 +73,7 @@ func (d *apiKeyDataSource) Schema(_ context.Context, _ datasource.SchemaRequest,
 				Computed:    true,
 			},
 			"sub_type": schema.StringAttribute{
-				Description: "Sub-type of API key: 'service' or 'user'. Required with Prisma AIRS authentication.",
+				Description: "Sub-type of API key: 'service' or 'user'. Required with Prisma AIRS authentication. Not used, and cannot be set, with a Portkey API key.",
 				Optional:    true,
 				Computed:    true,
 			},
@@ -82,7 +82,7 @@ func (d *apiKeyDataSource) Schema(_ context.Context, _ datasource.SchemaRequest,
 				Computed:    true,
 			},
 			"workspace_id": schema.StringAttribute{
-				Description: "Workspace ID for workspace-level keys. Required with Prisma AIRS authentication, where lookups are scoped to a workspace (use the workspace UUID).",
+				Description: "Workspace ID for workspace-level keys. Required with Prisma AIRS authentication, where lookups are scoped to a workspace (use the workspace UUID). Not used, and cannot be set, with a Portkey API key.",
 				Optional:    true,
 				Computed:    true,
 			},
@@ -203,11 +203,10 @@ func (d *apiKeyDataSource) Read(ctx context.Context, req datasource.ReadRequest,
 	}
 
 	// Get API key from Portkey
-	if d.client.Mode == client.ModeAIRS && (state.WorkspaceID.ValueString() == "" || state.SubType.ValueString() == "") {
-		resp.Diagnostics.AddError("workspace_id and sub_type are required", "With Prisma AIRS authentication, "+"portkey_api_key"+" lookups need workspace_id (the workspace UUID) and sub_type (service or user).")
+	if !checkDataSourceScope(d.client, "portkey_api_key", state.WorkspaceID, &state.SubType, true, &resp.Diagnostics) {
 		return
 	}
-	configWorkspaceID := state.WorkspaceID
+	configWorkspaceID, configSubType := state.WorkspaceID, state.SubType
 	apiKey, err := d.client.GetAPIKey(inWorkspaceKey(ctx, state.WorkspaceID.ValueString(), state.SubType.ValueString()), state.ID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError(
@@ -308,6 +307,9 @@ func (d *apiKeyDataSource) Read(ctx context.Context, req datasource.ReadRequest,
 	// Keep the workspace the user asked about even if the API reports it in another form.
 	if !configWorkspaceID.IsNull() && !configWorkspaceID.IsUnknown() {
 		state.WorkspaceID = configWorkspaceID
+	}
+	if !configSubType.IsNull() && !configSubType.IsUnknown() {
+		state.SubType = configSubType
 	}
 	diags = resp.State.Set(ctx, &state)
 	resp.Diagnostics.Append(diags...)

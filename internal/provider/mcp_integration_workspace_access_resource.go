@@ -152,7 +152,7 @@ func (r *mcpIntegrationWorkspaceAccessResource) Read(ctx context.Context, req re
 	workspace, err := r.client.GetMcpIntegrationWorkspace(ctx, state.McpIntegrationID.ValueString(), state.WorkspaceID.ValueString())
 	if err != nil {
 		msg := err.Error()
-		if client.IsMissing(err) || strings.Contains(msg, "not found") {
+		if client.IsGone(err) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -221,7 +221,7 @@ func (r *mcpIntegrationWorkspaceAccessResource) Delete(ctx context.Context, req 
 	_, err := r.client.GetMcpIntegrationWorkspace(ctx, state.McpIntegrationID.ValueString(), state.WorkspaceID.ValueString())
 	if err != nil {
 		msg := err.Error()
-		if client.IsMissing(err) || strings.Contains(msg, "not found") {
+		if client.IsGone(err) {
 			return
 		}
 		resp.Diagnostics.AddError(
@@ -240,7 +240,7 @@ func (r *mcpIntegrationWorkspaceAccessResource) Delete(ctx context.Context, req 
 	err = r.client.UpdateMcpIntegrationWorkspace(ctx, state.McpIntegrationID.ValueString(), update)
 	if err != nil {
 		msg := err.Error()
-		if client.IsMissing(err) || strings.Contains(msg, "not found") {
+		if client.IsGone(err) {
 			return
 		}
 		resp.Diagnostics.AddError(

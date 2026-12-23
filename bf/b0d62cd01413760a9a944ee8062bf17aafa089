@@ -1,0 +1,57 @@
+internal/provider/api_key_resource.go
+  s_3619712acba5d9::t_51f56abec57089 854,1044,1466,1658,1687,1725
+internal/provider/guardrail_resource.go
+  s_3619712acba5d9::t_51f56abec57089 180,219,296,334
+internal/provider/provider_resource.go
+  s_3619712acba5d9::t_51f56abec57089 172,211,282,316
+internal/provider/scope.go
+  s_3619712acba5d9::t_51f56abec57089 1-4,7,10-24
+internal/provider/usage_limits_policy_resource.go
+  s_3619712acba5d9::t_51f56abec57089 254,293,374,412
+internal/client/routes_test.go
+  s_3619712acba5d9::t_ae29de216d0229 1-5,7-32,38-82,84-97,152-169
+  s_3619712acba5d9::t_89d761b271c8a9 6
+  s_3619712acba5d9::t_aca15b4bd8327d 33-37,83,98-128,130-151
+  s_3619712acba5d9::t_8176d7190b0c83 129
+internal/client/auth_test.go
+  s_3619712acba5d9::t_cae6cceb846fae 195,203
+internal/provider/config_resource.go
+  s_3619712acba5d9::t_51f56abec57089 187,232,338,348,388
+internal/provider/rate_limits_policy_resource.go
+  s_3619712acba5d9::t_51f56abec57089 195,234,296,334
+internal/client/routes.go
+  s_3619712acba5d9::t_a23c04626e3b23 1-71,75-79,81-91,97-116,118-121,123-124,131,134,136-157,161-167,171-185
+  s_3619712acba5d9::t_67f24df9c171cc 117,132
+  s_3619712acba5d9::t_8176d7190b0c83 80
+  s_3619712acba5d9::t_1a8c201b38d520 72-74,92-96,122,125-130,133,135,158-160,168-170
+internal/client/client.go
+  s_3619712acba5d9::t_7163fee2814ae8 262-264,1124,1128-1132,1134-1142
+  s_3619712acba5d9::t_1a8c201b38d520 259-261
+  s_3619712acba5d9::t_ffde98352e34b5 907-909,1125-1127,1133,1994-1996,2863-2865
+internal/provider/scope_propagation_test.go
+  s_3619712acba5d9::t_a0240f2500910b 1-151
+internal/provider/workspace_resource.go
+  s_3619712acba5d9::t_12c0dcc23001ad 626,639
+internal/provider/mcp_integration_resource.go
+  s_3619712acba5d9::t_12c0dcc23001ad 222,246,304,335
+internal/provider/integration_resource.go
+  s_3619712acba5d9::t_12c0dcc23001ad 337,433,622,703
+internal/client/routing_wiring_test.go
+  s_3619712acba5d9::t_968c98ac0b4cd9 1-176
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "bfb0d62cd01413760a9a944ee8062bf17aafa089",
+  "prompts": {},
+  "sessions": {
+    "s_3619712acba5d9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5894fb06-be53-42b9-babc-eab06f78355e",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Rohit Agarwal <rohit@portkey.ai>"
+    }
+  }
+}

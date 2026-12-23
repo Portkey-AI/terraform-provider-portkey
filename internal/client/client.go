@@ -220,11 +220,12 @@ func (c *Client) doRequest(ctx context.Context, method, path string, body interf
 		reqBody = bytes.NewBuffer(jsonBody)
 	}
 
-	// Allow callers to pass an absolute URL (used by endpoints that build
-	// their own full URL — e.g. the SCIM workspace mapping endpoints).
-	url := path
-	if !strings.HasPrefix(path, "http://") && !strings.HasPrefix(path, "https://") {
-		url = c.BaseURL + path
+	// Portkey mode accepts an absolute URL (used by endpoints that build their
+	// own full URL, e.g. the SCIM workspace mapping endpoints); AIRS mode
+	// rejects them as unsupported. resolveURL decides.
+	url, err := c.resolveURL(ctx, method, path)
+	if err != nil {
+		return nil, err
 	}
 	req, err := http.NewRequestWithContext(ctx, method, url, reqBody)
 	if err != nil {
@@ -866,6 +867,9 @@ type CreateIntegrationResponse struct {
 
 // CreateIntegration creates a new integration
 func (c *Client) CreateIntegration(ctx context.Context, req CreateIntegrationRequest) (*CreateIntegrationResponse, error) {
+	// The workspace is in the body, so Prisma AIRS needs it on the scope to pick
+	// the workspace-level API over the organisation-level one.
+	ctx = WithScope(ctx, Scope{WorkspaceID: req.WorkspaceID})
 	respBody, err := c.doRequest(ctx, http.MethodPost, "/integrations", req)
 	if err != nil {
 		return nil, err
@@ -1080,6 +1084,25 @@ func (c *Client) GetAPIKey(ctx context.Context, id string) (*APIKey, error) {
 
 // ListAPIKeys retrieves all API keys
 func (c *Client) ListAPIKeys(ctx context.Context, workspaceID string) ([]APIKey, error) {
+	if c.Mode == ModeAIRS {
+		if workspaceID == "" {
+			return nil, fmt.Errorf("workspace_id is required to list API keys with Prisma AIRS")
+		}
+		// AIRS lists service and user keys on separate endpoints.
+		var all []APIKey
+		for _, sub := range []string{"service", "user"} {
+			keys, err := c.listAPIKeys(WithScope(ctx, Scope{APIKeySubType: sub}), workspaceID)
+			if err != nil {
+				return nil, fmt.Errorf("listing %s API keys: %w", sub, err)
+			}
+			all = append(all, keys...)
+		}
+		return all, nil
+	}
+	return c.listAPIKeys(ctx, workspaceID)
+}
+
+func (c *Client) listAPIKeys(ctx context.Context, workspaceID string) ([]APIKey, error) {
 	path := "/api-keys"
 	if workspaceID != "" {
 		path = fmt.Sprintf("/api-keys?workspace_id=%s", workspaceID)
@@ -1931,6 +1954,9 @@ type UpdateGuardrailRequest struct {
 
 // CreateGuardrail creates a new guardrail
 func (c *Client) CreateGuardrail(ctx context.Context, req CreateGuardrailRequest) (*CreateGuardrailResponse, error) {
+	// The workspace is in the body, so Prisma AIRS needs it on the scope to pick
+	// the workspace-level API over the organisation-level one.
+	ctx = WithScope(ctx, Scope{WorkspaceID: req.WorkspaceID})
 	respBody, err := c.doRequest(ctx, http.MethodPost, "/guardrails", req)
 	if err != nil {
 		return nil, err
@@ -2797,6 +2823,9 @@ type UpdateMcpIntegrationRequest struct {
 
 // CreateMcpIntegration creates a new MCP integration
 func (c *Client) CreateMcpIntegration(ctx context.Context, req CreateMcpIntegrationRequest) (*CreateMcpIntegrationResponse, error) {
+	// The workspace is in the body, so Prisma AIRS needs it on the scope to pick
+	// the workspace-level API over the organisation-level one.
+	ctx = WithScope(ctx, Scope{WorkspaceID: req.WorkspaceID})
 	respBody, err := c.doRequest(ctx, http.MethodPost, "/mcp-integrations", req)
 	if err != nil {
 		return nil, err

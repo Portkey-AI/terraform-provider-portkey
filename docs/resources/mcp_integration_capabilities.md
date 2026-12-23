@@ -10,6 +10,8 @@ description: |-
 
 Manages capability overrides for a Portkey MCP integration.
 
+~> **Prisma AIRS:** this resource works with organisation-level MCP integrations only. It has no `workspace_id`, so for an MCP integration created inside a workspace (`portkey_mcp_integration` with `workspace_id` set) its requests go to the organisation API, which does not have that integration.
+
 Capabilities represent the tools, resources, and prompts exposed by an MCP server. This resource manages which capabilities are enabled or disabled at the integration level. Only capabilities listed in the configuration will be managed; others retain their defaults.
 
 ~> **Note:** Deleting this resource does not remove capabilities from the MCP integration. Instead, it resets all managed capabilities to their default state (enabled).

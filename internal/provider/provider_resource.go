@@ -169,7 +169,7 @@ func (r *providerResource) Create(ctx context.Context, req resource.CreateReques
 	}
 
 	// Fetch the full provider details
-	provider, err := r.client.GetProvider(ctx, createResp.ID, plan.WorkspaceID.ValueString())
+	provider, err := r.client.GetProvider(inWorkspace(ctx, plan.WorkspaceID.ValueString()), createResp.ID, plan.WorkspaceID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error reading provider after creation",
@@ -208,7 +208,7 @@ func (r *providerResource) Read(ctx context.Context, req resource.ReadRequest, r
 	}
 
 	// Get refreshed provider value from Portkey
-	provider, err := r.client.GetProvider(ctx, state.ID.ValueString(), state.WorkspaceID.ValueString())
+	provider, err := r.client.GetProvider(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.ID.ValueString(), state.WorkspaceID.ValueString())
 	if err != nil {
 		// Check if it's a 404 (not found)
 		if strings.Contains(err.Error(), "404") {
@@ -279,7 +279,7 @@ func (r *providerResource) Update(ctx context.Context, req resource.UpdateReques
 		updateReq.Note = plan.Note.ValueString()
 	}
 
-	provider, err := r.client.UpdateProvider(ctx, state.ID.ValueString(), updateReq)
+	provider, err := r.client.UpdateProvider(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.ID.ValueString(), updateReq)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error Updating Portkey Provider",
@@ -313,7 +313,7 @@ func (r *providerResource) Delete(ctx context.Context, req resource.DeleteReques
 	}
 
 	// Delete existing provider
-	err := r.client.DeleteProvider(ctx, state.ID.ValueString(), state.WorkspaceID.ValueString())
+	err := r.client.DeleteProvider(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.ID.ValueString(), state.WorkspaceID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error Deleting Portkey Provider",

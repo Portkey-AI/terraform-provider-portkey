@@ -167,7 +167,7 @@ func (r *guardrailResource) Create(ctx context.Context, req resource.CreateReque
 		Actions:     actions,
 	}
 
-	createResp, err := r.client.CreateGuardrail(inWorkspace(ctx, plan.WorkspaceID.ValueString()), createReq)
+	createResp, err := r.client.CreateGuardrail(ctx, createReq)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error creating guardrail",

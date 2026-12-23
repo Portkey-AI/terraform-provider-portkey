@@ -2,8 +2,12 @@ package provider
 
 import (
 	"context"
+	"errors"
+	"net"
+	"net/url"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -79,7 +83,7 @@ func (p *portkeyProvider) Schema(_ context.Context, _ provider.SchemaRequest, re
 				Optional:    true,
 			},
 			"auth_url": schema.StringAttribute{
-				Description: "OAuth2 token endpoint for service account auth. Defaults to " + client.DefaultAIRSAuthURL + ". Can also be set via PORTKEY_AUTH_URL; override for non-production environments.",
+				Description: "OAuth2 token endpoint for service account auth. Defaults to " + client.DefaultAIRSAuthURL + ". Must be https (plain http only for loopback). Can also be set via PORTKEY_AUTH_URL; override for non-production environments.",
 				Optional:    true,
 			},
 			"base_url": schema.StringAttribute{
@@ -118,12 +122,17 @@ func (p *portkeyProvider) Configure(ctx context.Context, req provider.ConfigureR
 		)
 	}
 
-	for name, v := range map[string]types.String{
-		"client_id":     config.ClientID,
-		"client_secret": config.ClientSecret,
-		"tsg_id":        config.TSGID,
-		"auth_url":      config.AuthURL,
+	// A slice, not a map, so diagnostics come out in a stable order.
+	for _, attr := range []struct {
+		name string
+		v    types.String
+	}{
+		{"client_id", config.ClientID},
+		{"client_secret", config.ClientSecret},
+		{"tsg_id", config.TSGID},
+		{"auth_url", config.AuthURL},
 	} {
+		name, v := attr.name, attr.v
 		if v.IsUnknown() {
 			resp.Diagnostics.AddAttributeError(
 				path.Root(name),
@@ -199,8 +208,10 @@ func (p *portkeyProvider) Configure(ctx context.Context, req provider.ConfigureR
 		authURL = config.AuthURL.ValueString()
 	}
 
+	baseURLFromEnv := baseURL != ""
 	if !config.BaseURL.IsNull() {
 		baseURL = config.BaseURL.ValueString()
+		baseURLFromEnv = false
 	}
 
 	if !config.MaxRetries.IsNull() {
@@ -254,12 +265,32 @@ func (p *portkeyProvider) Configure(ctx context.Context, req provider.ConfigureR
 		}
 	}
 
+	if hasServiceAccount && !isPaloAltoHost(baseURL) {
+		source := "the base_url setting"
+		if baseURLFromEnv {
+			source = "the PORTKEY_BASE_URL environment variable (is it left over from using Portkey?)"
+		}
+		resp.Diagnostics.AddWarning(
+			"base_url is not a Palo Alto Networks host",
+			"Service account credentials are in use, and requests, including the access token, will be sent to "+baseURL+
+				", taken from "+source+". For Prisma AIRS this is normally under paloaltonetworks.com. "+
+				"Unset PORTKEY_BASE_URL or set base_url if that is not intended.",
+		)
+	}
+	if apiKey != "" && authURL != "" {
+		resp.Diagnostics.AddAttributeWarning(
+			path.Root("auth_url"),
+			"auth_url is ignored with api_key",
+			"auth_url only applies to service account authentication, and api_key is set, so it has no effect.",
+		)
+	}
+
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
 	// Create a new Portkey client using the configuration values
-	client, err := client.NewClientWithConfig(client.ClientConfig{
+	apiClient, err := client.NewClientWithConfig(client.ClientConfig{
 		BaseURL:      baseURL,
 		APIKey:       apiKey,
 		ClientID:     clientID,
@@ -278,20 +309,31 @@ func (p *portkeyProvider) Configure(ctx context.Context, req provider.ConfigureR
 		return
 	}
 
-	if err := client.VerifyAuth(ctx); err != nil {
-		resp.Diagnostics.AddError(
-			"Unable to Authenticate",
-			"The service account credentials were rejected by the authentication service. "+
-				"Check client_id, client_secret and tsg_id, and that the service account has a role at that tenant.\n\n"+
-				"Error: "+err.Error(),
-		)
+	if err := apiClient.VerifyAuth(ctx); err != nil {
+		var authErr *client.AuthError
+		if errors.As(err, &authErr) && authErr.RejectedCredentials() {
+			resp.Diagnostics.AddError(
+				"Unable to Authenticate",
+				"The authentication service rejected the service account credentials. "+
+					"Check client_id, client_secret and tsg_id, and that the service account has a role at that tenant.\n\n"+
+					"Error: "+err.Error(),
+			)
+		} else {
+			resp.Diagnostics.AddError(
+				"Unable to Reach the Authentication Service",
+				"Could not get an access token. The credentials may be fine: this looks like a network problem, "+
+					"an outage, or an auth_url that is not the token endpoint. Check connectivity and auth_url "+
+					"(currently "+authURL+") before changing credentials.\n\n"+
+					"Error: "+err.Error(),
+			)
+		}
 		return
 	}
 
 	// Make the Portkey client available during DataSource and Resource
 	// type Configure methods.
-	resp.DataSourceData = client
-	resp.ResourceData = client
+	resp.DataSourceData = apiClient
+	resp.ResourceData = apiClient
 }
 
 // DataSources defines the data sources implemented in the provider.
@@ -358,4 +400,16 @@ func (p *portkeyProvider) Resources(_ context.Context) []func() resource.Resourc
 		NewSecretReferenceResource,
 		NewScimWorkspaceMappingResource,
 	}
+}
+
+// isPaloAltoHost reports whether baseURL points at Palo Alto Networks, where
+// Prisma AIRS is served. Loopback is accepted so local test servers do not
+// warn. Unparseable URLs are treated as not matching.
+func isPaloAltoHost(baseURL string) bool {
+	u, err := url.Parse(baseURL)
+	if err != nil {
+		return false
+	}
+	h := strings.ToLower(u.Hostname())
+	return h == "paloaltonetworks.com" || strings.HasSuffix(h, ".paloaltonetworks.com") || net.ParseIP(h).IsLoopback()
 }

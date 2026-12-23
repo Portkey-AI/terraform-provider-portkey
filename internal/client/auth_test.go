@@ -101,16 +101,23 @@ func TestServiceAccountAuth_ConcurrentCallsShareOneToken(t *testing.T) {
 	ts := newTokenServer(t, 900, http.StatusOK)
 	a := newServiceAccountAuth("id", "secret", "1", ts.URL)
 
-	done := make(chan struct{})
+	type result struct {
+		auth string
+		err  error
+	}
+	results := make(chan result, 20)
 	for i := 0; i < 20; i++ {
 		go func() {
 			req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
-			_ = a.apply(context.Background(), req)
-			done <- struct{}{}
+			err := a.apply(context.Background(), req)
+			results <- result{req.Header.Get("Authorization"), err}
 		}()
 	}
 	for i := 0; i < 20; i++ {
-		<-done
+		r := <-results
+		if r.err != nil || r.auth != "Bearer tok-1" {
+			t.Errorf("caller got auth=%q err=%v, want the one shared token", r.auth, r.err)
+		}
 	}
 	if n := ts.calls.Load(); n != 1 {
 		t.Fatalf("expected a single token request, got %d", n)
@@ -165,6 +172,11 @@ func TestNewClientWithConfig_AuthModes(t *testing.T) {
 			if c.Mode != tc.wantMode {
 				t.Errorf("Mode = %q, want %q", c.Mode, tc.wantMode)
 			}
+			// With no auth_url, the production endpoint must be used: an empty
+			// default would break every AIRS user at Configure.
+			if sa, ok := c.auth.(*serviceAccountAuth); ok && sa.tokenURL != DefaultAIRSAuthURL {
+				t.Errorf("default token URL = %q, want %q", sa.tokenURL, DefaultAIRSAuthURL)
+			}
 		})
 	}
 }
@@ -192,5 +204,215 @@ func TestDoRequest_SendsCredentialForMode(t *testing.T) {
 	}
 	if gotKey != "" || gotAuth != "Bearer tok-1" {
 		t.Errorf("airs mode sent key=%q auth=%q", gotKey, gotAuth)
+	}
+}
+
+// A failed token fetch must stop the request: otherwise it would go out with
+// no credentials and come back as an API 401, which looks like a different
+// problem and (for 403) can be mistaken for a missing resource.
+func TestDoRequest_AuthFailureAbortsTheRequest(t *testing.T) {
+	var apiCalls atomic.Int32
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		apiCalls.Add(1)
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer api.Close()
+	token := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":"invalid_scope"}`))
+	}))
+	defer token.Close()
+
+	c, err := NewClientWithConfig(ClientConfig{BaseURL: api.URL, ClientID: "a", ClientSecret: "b", TSGID: "1", AuthURL: token.URL, MaxRetries: new(int)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = c.doRequest(context.Background(), http.MethodGet, "/secret-references", nil)
+
+	var authErr *AuthError
+	if !errors.As(err, &authErr) {
+		t.Fatalf("want *AuthError, got %T: %v", err, err)
+	}
+	if n := apiCalls.Load(); n != 0 {
+		t.Errorf("the API received %d request(s) after the token fetch failed, want 0", n)
+	}
+	if IsNotFound(err) {
+		t.Error("an auth failure must never look like a missing resource")
+	}
+}
+
+func TestServiceAccountAuth_UsesServerLifetime(t *testing.T) {
+	// A non-default lifetime, so ignoring expires_in (or hard-coding 15
+	// minutes) is caught. 300s with the 60s margin means a refresh at 240s.
+	ts := newTokenServer(t, 300, http.StatusOK)
+	a := newServiceAccountAuth("id", "secret", "1", ts.URL)
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	a.now = func() time.Time { return now }
+	get := func() {
+		req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+		if err := a.apply(context.Background(), req); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	get()
+	now = now.Add(239 * time.Second)
+	get()
+	if ts.calls.Load() != 1 {
+		t.Fatalf("at 239s of a 300s token the cached token should still be used (calls=%d)", ts.calls.Load())
+	}
+	now = now.Add(2 * time.Second) // 241s: inside the margin
+	get()
+	if ts.calls.Load() != 2 {
+		t.Fatalf("at 241s of a 300s token a new one should be fetched (calls=%d)", ts.calls.Load())
+	}
+}
+
+func TestServiceAccountAuth_ShortLivedTokensAreNotRefetchedEveryCall(t *testing.T) {
+	// With a 100s lifetime a fixed 60s margin would leave a 40s cache window;
+	// the margin is capped at half the lifetime so there is a 50s window.
+	ts := newTokenServer(t, 100, http.StatusOK)
+	a := newServiceAccountAuth("id", "secret", "1", ts.URL)
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	a.now = func() time.Time { return now }
+	get := func() {
+		req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+		_ = a.apply(context.Background(), req)
+	}
+
+	get()
+	now = now.Add(45 * time.Second)
+	get()
+	if ts.calls.Load() != 1 {
+		t.Errorf("a 100s token must be reused at 45s (calls=%d)", ts.calls.Load())
+	}
+	now = now.Add(10 * time.Second) // 55s
+	get()
+	if ts.calls.Load() != 2 {
+		t.Errorf("a 100s token must be replaced by 55s (calls=%d)", ts.calls.Load())
+	}
+
+	// A tiny lifetime must not refetch on every call within its life either.
+	tiny := newTokenServer(t, 20, http.StatusOK)
+	b := newServiceAccountAuth("id", "secret", "1", tiny.URL)
+	b.now = func() time.Time { return now }
+	for i := 0; i < 3; i++ {
+		req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+		_ = b.apply(context.Background(), req)
+	}
+	if tiny.calls.Load() != 1 {
+		t.Errorf("repeated calls at one instant must share a token (calls=%d)", tiny.calls.Load())
+	}
+}
+
+func TestServiceAccountAuth_MissingExpiresInFallsBackToFifteenMinutes(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		_, _ = w.Write([]byte(`{"access_token":"t"}`))
+	}))
+	defer srv.Close()
+	a := newServiceAccountAuth("id", "secret", "1", srv.URL)
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	a.now = func() time.Time { return now }
+	get := func() {
+		req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+		_ = a.apply(context.Background(), req)
+	}
+	get()
+	now = now.Add(13 * time.Minute)
+	get()
+	if calls.Load() != 1 {
+		t.Errorf("default lifetime should keep the token for 13 minutes (calls=%d)", calls.Load())
+	}
+	now = now.Add(time.Minute + 30*time.Second)
+	get()
+	if calls.Load() != 2 {
+		t.Errorf("default lifetime should refresh before 15 minutes (calls=%d)", calls.Load())
+	}
+}
+
+func fastRetries(a *serviceAccountAuth) *serviceAccountAuth { return a }
+
+func TestServiceAccountAuth_TokenErrorBodies(t *testing.T) {
+	cases := []struct {
+		name, body, want string
+		maxLen           int
+	}{
+		{"oauth error with description", `{"error":"invalid_scope","error_description":"no access to TSG 1"}`, "invalid_scope: no access to TSG 1", 0},
+		{"oauth error alone", `{"error":"invalid_client"}`, "invalid_client", 0},
+		{"html page is truncated", "<html>" + strings.Repeat("x", 5000) + "</html>", "<html>", 400},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusBadGateway)
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			defer srv.Close()
+			a := fastRetries(newServiceAccountAuth("id", "secret", "1", srv.URL))
+			req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+			err := a.apply(context.Background(), req)
+			var authErr *AuthError
+			if !errors.As(err, &authErr) {
+				t.Fatalf("want AuthError, got %v", err)
+			}
+			if !strings.Contains(authErr.Body, tc.want) {
+				t.Errorf("body %q should contain %q", authErr.Body, tc.want)
+			}
+			if tc.maxLen > 0 && len(authErr.Body) > tc.maxLen {
+				t.Errorf("body not truncated: %d bytes", len(authErr.Body))
+			}
+		})
+	}
+}
+
+func TestServiceAccountAuth_SuccessResponsesThatAreNotTokens(t *testing.T) {
+	cases := map[string]struct{ body, want string }{
+		"html login page":    {"<html>please sign in</html>", "not valid JSON"},
+		"json without token": {`{"token_type":"Bearer"}`, "access_token"},
+		"empty body":         {``, "not valid JSON"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			defer srv.Close()
+			a := newServiceAccountAuth("id", "secret", "1", srv.URL)
+			req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+			err := a.apply(context.Background(), req)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("want an error containing %q, got %v", tc.want, err)
+			}
+			var authErr *AuthError
+			if errors.As(err, &authErr) {
+				t.Error("a 200 response is not an AuthError")
+			}
+		})
+	}
+}
+
+func TestAuthError_RejectedCredentials(t *testing.T) {
+	for status, want := range map[int]bool{400: true, 401: true, 403: true, 404: false, 429: false, 500: false, 503: false} {
+		if got := (&AuthError{StatusCode: status}).RejectedCredentials(); got != want {
+			t.Errorf("status %d: RejectedCredentials = %v, want %v", status, got, want)
+		}
+	}
+}
+
+func TestNewClientWithConfig_AuthURLMustBeHTTPS(t *testing.T) {
+	sa := func(authURL string) ClientConfig {
+		return ClientConfig{BaseURL: "https://x", ClientID: "a", ClientSecret: "b", TSGID: "1", AuthURL: authURL}
+	}
+	for _, ok := range []string{"https://auth.example.com/token", "http://127.0.0.1:8080/token", "http://localhost/token", "http://[::1]:9/token"} {
+		if _, err := NewClientWithConfig(sa(ok)); err != nil {
+			t.Errorf("%s should be accepted: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"http://auth.example.com/token", "ftp://auth.example.com", "auth.example.com/token", "https://"} {
+		if _, err := NewClientWithConfig(sa(bad)); err == nil {
+			t.Errorf("%s should be rejected", bad)
+		}
 	}
 }

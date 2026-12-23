@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -103,6 +104,9 @@ func NewClientWithConfig(cfg ClientConfig) (*Client, error) {
 		authURL := cfg.AuthURL
 		if authURL == "" {
 			authURL = DefaultAIRSAuthURL
+		}
+		if err := validateAuthURL(authURL); err != nil {
+			return nil, err
 		}
 		mode = ModeAIRS
 		auth = newServiceAccountAuth(cfg.ClientID, cfg.ClientSecret, cfg.TSGID, authURL)
@@ -3242,4 +3246,22 @@ func (c *Client) ListScimWorkspaceMappings(ctx context.Context, opts ListScimWor
 func (c *Client) DeleteScimWorkspaceMapping(ctx context.Context, id string) error {
 	_, err := c.doRequest(ctx, http.MethodDelete, c.scimWorkspacesURL("/"+id), nil)
 	return err
+}
+
+// validateAuthURL requires the token endpoint to be https, because the service
+// account's client secret is sent to it. Plain http is allowed only for
+// loopback addresses, which keeps local test servers working.
+func validateAuthURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return fmt.Errorf("auth_url %q is not a valid URL", raw)
+	}
+	if u.Scheme == "https" {
+		return nil
+	}
+	host := u.Hostname()
+	if u.Scheme == "http" && (host == "localhost" || net.ParseIP(host).IsLoopback()) {
+		return nil
+	}
+	return fmt.Errorf("auth_url must use https (the client secret is sent to it); got %q", u.Scheme+"://"+u.Host)
 }

@@ -23,7 +23,7 @@ const (
 	ModeAIRS Mode = "airs"
 )
 
-// Defaults for Prisma AIRS (production).
+// Default API endpoints.
 const (
 	DefaultPortkeyBaseURL = "https://api.portkey.ai/v1"
 	DefaultAIRSBaseURL    = "https://api.apps.paloaltonetworks.com"
@@ -59,9 +59,9 @@ type serviceAccountAuth struct {
 	httpClient                              *http.Client
 	now                                     func() time.Time
 
-	mu      sync.Mutex
-	token   string
-	expires time.Time
+	mu        sync.Mutex
+	token     string
+	refreshAt time.Time // when to fetch a replacement: shortly before the token expires
 }
 
 func newServiceAccountAuth(clientID, clientSecret, tsgID, tokenURL string) *serviceAccountAuth {
@@ -88,7 +88,7 @@ func (a *serviceAccountAuth) accessToken(ctx context.Context) (string, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
-	if a.token != "" && a.now().Before(a.expires.Add(-tokenRefreshMargin)) {
+	if a.token != "" && a.now().Before(a.refreshAt) {
 		return a.token, nil
 	}
 
@@ -115,33 +115,76 @@ func (a *serviceAccountAuth) accessToken(ctx context.Context) (string, error) {
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		// The token endpoint returns {"error","error_description"}; neither
-		// contains the credentials, so the body is safe to surface.
-		return "", &AuthError{StatusCode: resp.StatusCode, Body: string(body)}
+		return "", &AuthError{StatusCode: resp.StatusCode, Body: describeTokenError(body)}
 	}
 
 	var tr struct {
 		AccessToken string `json:"access_token"`
 		ExpiresIn   int64  `json:"expires_in"`
 	}
-	if err := json.Unmarshal(body, &tr); err != nil || tr.AccessToken == "" {
+	if err := json.Unmarshal(body, &tr); err != nil {
+		// A 200 that isn't JSON usually means auth_url points at something
+		// other than the token endpoint (a login page, a proxy).
+		return "", fmt.Errorf("token response from %s was not valid JSON (is auth_url the token endpoint?): %w", a.tokenURL, err)
+	}
+	if tr.AccessToken == "" {
 		return "", fmt.Errorf("token response did not contain an access_token")
 	}
 	if tr.ExpiresIn <= 0 {
 		tr.ExpiresIn = 900 // documented lifetime is 15 minutes
 	}
 
+	lifetime := time.Duration(tr.ExpiresIn) * time.Second
+	// Refresh shortly before expiry, but never so early that a short-lived
+	// token would be refetched on every request.
+	margin := tokenRefreshMargin
+	if margin > lifetime/2 {
+		margin = lifetime / 2
+	}
 	a.token = tr.AccessToken
-	a.expires = a.now().Add(time.Duration(tr.ExpiresIn) * time.Second)
+	a.refreshAt = a.now().Add(lifetime - margin)
 	return a.token, nil
 }
 
-// AuthError is returned when the token endpoint rejects the service-account
-// credentials. It is distinct from APIError so callers never mistake a
-// credentials problem for a missing resource.
+// maxTokenErrorBytes bounds how much of an unexpected token response is shown.
+const maxTokenErrorBytes = 300
+
+// describeTokenError summarises a failed token response. The token endpoint
+// answers with {"error","error_description"}; anything else (an HTML page from
+// a proxy or WAF, say) is truncated so it can't flood diagnostics or CI logs.
+func describeTokenError(body []byte) string {
+	var e struct {
+		Error       string `json:"error"`
+		Description string `json:"error_description"`
+	}
+	if json.Unmarshal(body, &e) == nil && e.Error != "" {
+		if e.Description != "" {
+			return e.Error + ": " + e.Description
+		}
+		return e.Error
+	}
+	s := strings.TrimSpace(string(body))
+	if len(s) > maxTokenErrorBytes {
+		s = s[:maxTokenErrorBytes] + "… (truncated)"
+	}
+	return s
+}
+
+// AuthError is returned when the token endpoint answers with anything other
+// than a token. It is distinct from APIError so callers never mistake a
+// credentials problem for a missing resource. Use RejectedCredentials to tell a
+// credentials problem from an endpoint problem.
 type AuthError struct {
 	StatusCode int
 	Body       string
+}
+
+// RejectedCredentials reports whether the token endpoint refused the
+// credentials themselves (as opposed to being unavailable or misrouted).
+func (e *AuthError) RejectedCredentials() bool {
+	return e.StatusCode == http.StatusBadRequest ||
+		e.StatusCode == http.StatusUnauthorized ||
+		e.StatusCode == http.StatusForbidden
 }
 
 func (e *AuthError) Error() string {

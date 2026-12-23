@@ -69,13 +69,15 @@ func (c *Client) resolveURL(ctx context.Context, method, path string) (string, e
 	}
 
 	if isAbsolute {
-		return "", &UnsupportedError{Path: path, Reason: "organisation defaults and SCIM workspace mappings have no equivalent API"}
+		// Only endpoints that build their own URL pass one, and those (today:
+		// organisation defaults and SCIM workspace mappings) have no AIRS API.
+		return "", &UnsupportedError{Path: path, Reason: "this endpoint has no Prisma AIRS equivalent"}
 	}
 	prefix, rest, err := airsRoute(ctx, method, path)
 	if err != nil {
 		return "", err
 	}
-	return strings.TrimSuffix(c.BaseURL, "/") + prefix + rest, nil
+	return strings.TrimRight(c.BaseURL, "/") + prefix + rest, nil
 }
 
 // airsRoute maps a Portkey path (with optional query) to the Prisma AIRS
@@ -87,6 +89,11 @@ func airsRoute(ctx context.Context, method, path string) (prefix, rest string, e
 		return "", "", fmt.Errorf("invalid query in %q: %w", path, err)
 	}
 	segs := strings.Split(strings.Trim(rawPath, "/"), "/")
+	for _, seg := range segs {
+		if seg == "." || seg == ".." {
+			return "", "", fmt.Errorf("invalid path %q", rawPath)
+		}
+	}
 	scope := scopeFrom(ctx)
 
 	// ensureWorkspace adds workspace_id from the scope when the caller didn't
@@ -112,27 +119,20 @@ func airsRoute(ctx context.Context, method, path string) (prefix, rest string, e
 		}
 		return "", "", &UnsupportedError{Path: rawPath, Reason: "users, invites and workspace members are managed in Strata Cloud Manager"}
 
-	case "integrations", "secret-references":
+	case "secret-references":
 		return airsAdminPrefix, build("/" + strings.Join(segs, "/")), nil
 
-	case "mcp-integrations":
-		// An explicit workspace_id selects the workspace-level view; otherwise
-		// the organisation-level resource.
-		if query.Get("workspace_id") != "" {
-			return airsWorkspacePrefix, build(rawPath), nil
-		}
-		return airsAdminPrefix, build(rawPath), nil
-
-	case "guardrails":
-		// Workspace guardrails and organisation guardrails share a path; the
-		// presence of a workspace decides which API serves it.
-		// The decision uses the scope even on POST, where the workspace is in
-		// the body and so is not added to the query.
+	case "integrations", "mcp-integrations", "guardrails":
+		// Each exists at organisation level and inside a workspace, under the
+		// same path; the presence of a workspace decides which API serves it.
+		// The scope counts even on POST, where the workspace is in the body and
+		// so is not added to the query: the organisation API rejects a
+		// workspace_id in the body.
 		ensureWorkspace()
 		if query.Get("workspace_id") != "" || scope.WorkspaceID != "" {
-			return airsWorkspacePrefix, build(rawPath), nil
+			return airsWorkspacePrefix, build("/" + strings.Join(segs, "/")), nil
 		}
-		return airsAdminPrefix, build(rawPath), nil
+		return airsAdminPrefix, build("/" + strings.Join(segs, "/")), nil
 
 	case "configs", "providers", "policies":
 		if len(segs) > 1 {
@@ -155,12 +155,18 @@ func airsAPIKeyRoute(scope Scope, segs []string, query url.Values, build func(st
 		if segs[1] == "organisation" {
 			return "", "", &UnsupportedError{Path: "/" + strings.Join(segs, "/"), Reason: "only workspace API keys exist"}
 		}
+		if segs[2] != "service" && segs[2] != "user" {
+			return "", "", fmt.Errorf("invalid API key sub type %q: must be service or user", segs[2])
+		}
 		return airsWorkspacePrefix, build("/api-keys/" + segs[2]), nil
 	}
 
 	sub := scope.APIKeySubType
 	if sub == "" {
 		return "", "", fmt.Errorf("API key sub type (service or user) is required for %q in Prisma AIRS mode", "/"+strings.Join(segs, "/"))
+	}
+	if sub != "service" && sub != "user" {
+		return "", "", fmt.Errorf("invalid API key sub type %q: must be service or user", sub)
 	}
 	if query.Get("workspace_id") == "" && scope.WorkspaceID != "" {
 		query.Set("workspace_id", scope.WorkspaceID)

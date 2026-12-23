@@ -623,7 +623,7 @@ func (r *workspaceResource) deleteDependentResources(ctx context.Context, worksp
 		errs = append(errs, fmt.Sprintf("failed to list configs: %s", err))
 	} else {
 		for _, cfg := range configs {
-			if err := r.client.DeleteConfig(ctx, cfg.Slug); err != nil {
+			if err := r.client.DeleteConfig(inWorkspace(ctx, workspaceID), cfg.Slug); err != nil {
 				errs = append(errs, fmt.Sprintf("failed to delete config %q (slug=%s): %s", cfg.Name, cfg.Slug, err))
 			}
 		}
@@ -636,7 +636,7 @@ func (r *workspaceResource) deleteDependentResources(ctx context.Context, worksp
 		errs = append(errs, fmt.Sprintf("failed to list guardrails: %s", err))
 	} else {
 		for _, g := range guardrails {
-			if err := r.client.DeleteGuardrail(ctx, g.ID); err != nil {
+			if err := r.client.DeleteGuardrail(inWorkspace(ctx, workspaceID), g.ID); err != nil {
 				errs = append(errs, fmt.Sprintf("failed to delete guardrail %q (id=%s): %s", g.Name, g.ID, err))
 			}
 		}

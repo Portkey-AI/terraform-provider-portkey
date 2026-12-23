@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -29,7 +30,11 @@ func TestResolveURL_AIRS(t *testing.T) {
 		{"workspace by id", bg, "PUT", "/admin/workspaces/abc", admin + "/workspaces/abc"},
 		{"integration", bg, "GET", "/integrations/openai", admin + "/integrations/openai"},
 		{"integration access", bg, "PUT", "/integrations/openai/workspaces", admin + "/integrations/openai/workspaces"},
-		{"integration ignores scope", inWS, "GET", "/integrations/openai", admin + "/integrations/openai"},
+		{"workspace integration by id gets scope", inWS, "GET", "/integrations/openai", wsp + "/integrations/openai?workspace_id=" + ws},
+		{"workspace integration create is routed by scope", inWS, "POST", "/integrations", wsp + "/integrations"},
+		{"organisation integration create", bg, "POST", "/integrations", admin + "/integrations"},
+		{"workspace mcp integration by id gets scope", inWS, "DELETE", "/mcp-integrations/m1", wsp + "/mcp-integrations/m1?workspace_id=" + ws},
+		{"workspace mcp integration create is routed by scope", inWS, "POST", "/mcp-integrations", wsp + "/mcp-integrations"},
 		{"secret reference", bg, "GET", "/secret-references?page_size=20", admin + "/secret-references?page_size=20"},
 		{"mcp integration org", bg, "GET", "/mcp-integrations/x", admin + "/mcp-integrations/x"},
 		{"org guardrail create", bg, "POST", "/guardrails", admin + "/guardrails"},
@@ -75,6 +80,7 @@ func TestResolveURL_AIRSUnsupported(t *testing.T) {
 	for _, path := range []string{
 		"/admin/users", "/admin/users/invites", "/admin/workspaces/w/users/u",
 		"/prompts", "/prompts/partials/x", "/collections",
+		"/virtual-keys", "/logs", "/",
 		"/api-keys/organisation/service",
 		"https://api.example/v2/admin/organisation/defaults",
 		"https://api.example/scim/workspaces",
@@ -89,8 +95,60 @@ func TestResolveURL_AIRSUnsupported(t *testing.T) {
 
 func TestResolveURL_AIRSAPIKeyNeedsSubType(t *testing.T) {
 	c := &Client{BaseURL: "https://api.example", Mode: ModeAIRS}
-	if _, err := c.resolveURL(context.Background(), "GET", "/api-keys/k1"); err == nil {
-		t.Fatal("expected an error when the API key sub type is unknown")
+	_, err := c.resolveURL(context.Background(), "GET", "/api-keys/k1")
+	var ue *UnsupportedError
+	if err == nil || errors.As(err, &ue) || !strings.Contains(err.Error(), "sub type") {
+		t.Fatalf("want a plain error mentioning the sub type, got %v", err)
+	}
+}
+
+func TestResolveURL_AIRSAPIKeyRejectsInvalidSubType(t *testing.T) {
+	c := &Client{BaseURL: "https://api.example", Mode: ModeAIRS}
+	bad := WithScope(context.Background(), Scope{APIKeySubType: "../admin"})
+	if _, err := c.resolveURL(bad, "GET", "/api-keys/k1"); err == nil {
+		t.Error("a sub type other than service or user must be rejected")
+	}
+	if _, err := c.resolveURL(context.Background(), "POST", "/api-keys/workspace/admin"); err == nil {
+		t.Error("a create with an unknown sub type must be rejected")
+	}
+}
+
+func TestResolveURL_AIRSRejectsDotSegments(t *testing.T) {
+	c := &Client{BaseURL: "https://api.example", Mode: ModeAIRS}
+	for _, p := range []string{"/configs/../admin/workspaces", "/configs/./x", "/integrations/.."} {
+		if _, err := c.resolveURL(context.Background(), "GET", p); err == nil {
+			t.Errorf("%s should be rejected", p)
+		}
+	}
+}
+
+func TestResolveURL_AIRSIgnoresTrailingSlashOnBaseURL(t *testing.T) {
+	for _, base := range []string{"https://api.example", "https://api.example/", "https://api.example//"} {
+		c := &Client{BaseURL: base, Mode: ModeAIRS}
+		got, err := c.resolveURL(context.Background(), "GET", "/secret-references")
+		const want = "https://api.example/ai_gw/admin/v2/secret-references"
+		if err != nil || got != want {
+			t.Errorf("base %q: got %q err=%v, want %q", base, got, err, want)
+		}
+	}
+}
+
+func TestUnsupportedError_Message(t *testing.T) {
+	err := &UnsupportedError{Path: "/prompts", Reason: "not exposed"}
+	if got := err.Error(); got != "/prompts is not supported by Prisma AIRS: not exposed" {
+		t.Errorf("message = %q", got)
+	}
+}
+
+func TestWithScope_NonEmptyFieldsOverrideAndEmptyOnesKeep(t *testing.T) {
+	ctx := WithScope(context.Background(), Scope{WorkspaceID: "w1", APIKeySubType: "service"})
+	ctx = WithScope(ctx, Scope{APIKeySubType: "user"}) // replaces one field, keeps the other
+	if got := scopeFrom(ctx); got.WorkspaceID != "w1" || got.APIKeySubType != "user" {
+		t.Errorf("scope = %+v, want workspace w1 and sub type user", got)
+	}
+	ctx = WithScope(ctx, Scope{WorkspaceID: "w2"})
+	if got := scopeFrom(ctx); got.WorkspaceID != "w2" || got.APIKeySubType != "user" {
+		t.Errorf("scope = %+v, want workspace w2 and sub type user", got)
 	}
 }
 

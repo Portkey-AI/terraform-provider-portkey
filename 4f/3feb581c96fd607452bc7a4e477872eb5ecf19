@@ -1,0 +1,40 @@
+internal/provider/rate_limits_policy_data_source.go
+  s_3619712acba5d9::t_21b24c3750d888 64-65,132-137
+  s_a77e794d67e217::t_002cf3fd331047 180-183
+internal/provider/config_data_source.go
+  s_3619712acba5d9::t_21b24c3750d888 71-72,127-132
+  s_a77e794d67e217::t_002cf3fd331047 166-169
+internal/provider/api_key_data_source.go
+  s_a77e794d67e217::t_002cf3fd331047 308-311
+  s_3619712acba5d9::t_21b24c3750d888 76-77,85-86,206-211
+internal/provider/guardrail_data_source.go
+  s_3619712acba5d9::t_21b24c3750d888 67-68,127-132
+  s_a77e794d67e217::t_002cf3fd331047 171-174
+internal/provider/usage_limits_policy_data_source.go
+  s_3619712acba5d9::t_21b24c3750d888 67-68,147-152
+  s_a77e794d67e217::t_002cf3fd331047 218-221
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "4f3feb581c96fd607452bc7a4e477872eb5ecf19",
+  "prompts": {},
+  "sessions": {
+    "s_3619712acba5d9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5894fb06-be53-42b9-babc-eab06f78355e",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Rohit Agarwal <rohit@portkey.ai>"
+    },
+    "s_a77e794d67e217": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8a6eb076-c130-47fe-b350-a7824d25020b",
+        "model": "gemini-4-neon"
+      },
+      "human_author": "Rohit Agarwal <rohit@portkey.ai>"
+    }
+  }
+}

@@ -1,0 +1,42 @@
+internal/provider/guardrail_resource.go
+  s_01af36ee1484ed::t_c3b5d01022d9f7 226,447,458-474
+  s_3619712acba5d9::t_d551fbf2f9f778 171
+  s_3619712acba5d9::t_18a2241908fcf6 222-225,475
+internal/provider/idempotency_test.go
+  s_01af36ee1484ed::t_c3b5d01022d9f7 496-524
+internal/provider/workspace_airs_test.go
+  s_3619712acba5d9::t_d551fbf2f9f778 92-135,148,153,157,161,164,171-172
+  s_3619712acba5d9::t_dab96c86073775 136-147,149-152,154-156,158-160,162-163,165-170
+internal/provider/config_resource.go
+  s_3619712acba5d9::t_d35d9311284b06 235-239
+internal/provider/rate_limits_policy_resource.go
+  s_3619712acba5d9::t_d9811436b25bd3 237-241
+internal/provider/usage_limits_policy_resource.go
+  s_3619712acba5d9::t_f5621dfb64b921 295-299
+internal/provider/workspace_resource.go
+  s_3619712acba5d9::t_8b2a6f2e22fc19 28,740-775
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "966be765bd1fd2dae2e19ec5a22de2e1a2e773a2",
+  "prompts": {},
+  "sessions": {
+    "s_01af36ee1484ed": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cb2b2cfe-2442-4093-83c7-47e107b1e43e",
+        "model": "unknown"
+      },
+      "human_author": "Rohit Agarwal <rohit@portkey.ai>"
+    },
+    "s_3619712acba5d9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5894fb06-be53-42b9-babc-eab06f78355e",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Rohit Agarwal <rohit@portkey.ai>"
+    }
+  }
+}

@@ -4,7 +4,9 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/provider"
@@ -72,6 +74,30 @@ func tokenOK(t *testing.T) *httptest.Server {
 	}))
 	t.Cleanup(srv.Close)
 	return srv
+}
+
+// tokenSeen is what a token endpoint received.
+type tokenSeen struct{ clientID, secret, scope string }
+
+// tokenRecorder is a token endpoint that records the credentials and scope it is
+// sent (decoding the Basic header as an RFC 6749 server does), so a test can
+// tell whose credentials were actually used, not just that some were.
+func tokenRecorder(t *testing.T) (*httptest.Server, func() []tokenSeen) {
+	t.Helper()
+	var mu sync.Mutex
+	var seen []tokenSeen
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		u, p, _ := r.BasicAuth()
+		id, _ := url.QueryUnescape(u)
+		secret, _ := url.QueryUnescape(p)
+		_ = r.ParseForm()
+		mu.Lock()
+		seen = append(seen, tokenSeen{id, secret, r.PostForm.Get("scope")})
+		mu.Unlock()
+		_, _ = w.Write([]byte(`{"access_token":"t","expires_in":900}`))
+	}))
+	t.Cleanup(srv.Close)
+	return srv, func() []tokenSeen { mu.Lock(); defer mu.Unlock(); return append([]tokenSeen(nil), seen...) }
 }
 
 func TestConfigure_APIKeyUnchanged(t *testing.T) {
@@ -166,14 +192,19 @@ func TestConfigure_EnvironmentVariables(t *testing.T) {
 	srv := tokenOK(t)
 
 	t.Run("service account from env only", func(t *testing.T) {
+		rec, seen := tokenRecorder(t)
 		resp := configureWith(t, nil, map[string]string{
-			"PORTKEY_CLIENT_ID": "a", "PORTKEY_CLIENT_SECRET": "b", "PORTKEY_TSG_ID": "1", "PORTKEY_AUTH_URL": srv.URL,
+			"PORTKEY_CLIENT_ID": "env-id", "PORTKEY_CLIENT_SECRET": "env-secret", "PORTKEY_TSG_ID": "777", "PORTKEY_AUTH_URL": rec.URL,
 		}, nil)
 		if resp.Diagnostics.HasError() {
 			t.Fatalf("unexpected errors: %v", resp.Diagnostics)
 		}
 		if c := resp.ResourceData.(*client.Client); c.Mode != client.ModeAIRS {
 			t.Errorf("mode=%q", c.Mode)
+		}
+		want := tokenSeen{"env-id", "env-secret", "tsg_id:777"}
+		if got := seen(); len(got) != 1 || got[0] != want {
+			t.Errorf("the token endpoint received %v, want exactly %v: each PORTKEY_* variable must be the one used", got, want)
 		}
 	})
 
@@ -231,12 +262,25 @@ func TestConfigure_EnvironmentVariables(t *testing.T) {
 }
 
 func TestConfigure_ConfigBeatsEnvironment(t *testing.T) {
-	srv := tokenOK(t)
+	rec, seen := tokenRecorder(t)
 	resp := configureWith(t,
-		map[string]string{"client_id": "cfg-id", "client_secret": "b", "tsg_id": "1", "auth_url": srv.URL},
-		map[string]string{"PORTKEY_CLIENT_ID": "env-id", "PORTKEY_TSG_ID": "999", "PORTKEY_AUTH_URL": "https://unused.invalid/token"}, nil)
+		map[string]string{"client_id": "cfg-id", "client_secret": "cfg-secret", "tsg_id": "1", "auth_url": rec.URL},
+		map[string]string{"PORTKEY_CLIENT_ID": "env-id", "PORTKEY_CLIENT_SECRET": "env-secret", "PORTKEY_TSG_ID": "999", "PORTKEY_AUTH_URL": "https://unused.invalid/token"}, nil)
 	if resp.Diagnostics.HasError() {
 		t.Fatalf("unexpected errors: %v", resp.Diagnostics)
+	}
+	want := tokenSeen{"cfg-id", "cfg-secret", "tsg_id:1"}
+	if got := seen(); len(got) != 1 || got[0] != want {
+		t.Errorf("the token endpoint received %v, want exactly %v: the provider block must win over every environment variable", got, want)
+	}
+
+	// Per attribute: an attribute left out of the block still comes from the environment.
+	rec2, seen2 := tokenRecorder(t)
+	configureWith(t,
+		map[string]string{"client_id": "cfg-id", "auth_url": rec2.URL},
+		map[string]string{"PORTKEY_CLIENT_SECRET": "env-secret", "PORTKEY_TSG_ID": "999"}, nil)
+	if got := seen2(); len(got) != 1 || got[0] != (tokenSeen{"cfg-id", "env-secret", "tsg_id:999"}) {
+		t.Errorf("mixed sources: the token endpoint received %v", got)
 	}
 }
 

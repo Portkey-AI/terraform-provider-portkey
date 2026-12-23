@@ -64,7 +64,7 @@ func TestServiceAccountAuth_RequestShape(t *testing.T) {
 
 	probe, _ := http.NewRequest(http.MethodGet, "http://x", nil)
 	probe.Header.Set("Authorization", ts.lastAuth.Load().(string))
-	user, pass, ok := probe.BasicAuth()
+	user, pass, ok := basicCredentials(probe)
 	if !ok || user != "sa@123.iam.panserviceaccount.com" || pass != "s3cret" {
 		t.Errorf("token request Basic auth = %q/%q ok=%v", user, pass, ok)
 	}
@@ -643,5 +643,193 @@ func TestRefuseHTTPSDowngrade(t *testing.T) {
 	}
 	if err := refuseHTTPSDowngrade(req("https://z.example/x"), make([]*http.Request, 10)); err == nil {
 		t.Error("an endless chain must be stopped")
+	}
+}
+
+// basicCredentials reads the Basic header the way an RFC 6749 section 2.3.1
+// server does: split on the first colon, then form-decode each half.
+func basicCredentials(r *http.Request) (user, pass string, ok bool) {
+	u, p, ok := r.BasicAuth()
+	if !ok {
+		return "", "", false
+	}
+	du, err1 := url.QueryUnescape(u)
+	dp, err2 := url.QueryUnescape(p)
+	if err1 != nil || err2 != nil {
+		return "", "", false
+	}
+	return du, dp, true
+}
+
+// A client secret containing characters that mean something in a Basic header
+// or in form decoding must reach a conforming server unchanged. Sent raw, "+"
+// would decode to a space and "%2F" to "/", rejecting valid credentials.
+func TestServiceAccountAuth_BasicCredentialsSurviveReservedCharacters(t *testing.T) {
+	cases := []struct{ id, secret string }{
+		{"sa@123.iam.panserviceaccount.com", "plain-uuid-style-secret"},
+		{"id:with:colons", "se:cret"},
+		{"id", "a+b"},
+		{"id", "100%25sure"},
+		{"id", "a%2Fb"},
+		{"id", "p@ss word&x=y/z?#"},
+		{"id", "üñíçødé"},
+	}
+	for _, tc := range cases {
+		ts := newTokenServer(t, 900, http.StatusOK)
+		a := newServiceAccountAuth(tc.id, tc.secret, "1", ts.URL)
+		req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+		if err := a.apply(context.Background(), req); err != nil {
+			t.Fatalf("%q: %v", tc.secret, err)
+		}
+		probe, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+		probe.Header.Set("Authorization", ts.lastAuth.Load().(string))
+		user, pass, ok := basicCredentials(probe)
+		if !ok || user != tc.id || pass != tc.secret {
+			t.Errorf("sent id=%q secret=%q, the server decoded %q / %q (ok=%v)", tc.id, tc.secret, user, pass, ok)
+		}
+	}
+}
+
+// statusTokenServer answers the first `failures` requests with status, then
+// issues a token. It counts the requests it receives.
+func statusTokenServer(t *testing.T, failures, status int) (*httptest.Server, *atomic.Int32) {
+	t.Helper()
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if int(calls.Add(1)) <= failures {
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(`{"error":"temporarily_unavailable"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"access_token":"ok","expires_in":900}`))
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &calls
+}
+
+// Callers queue behind a token exchange. When it fails, the ones waiting must
+// not each run an exchange of their own, one after another: with a hanging
+// endpoint that is a full timeout per caller.
+func TestServiceAccountAuth_WaitingCallersShareAFailedExchange(t *testing.T) {
+	srv, calls := statusTokenServer(t, 1000, http.StatusServiceUnavailable)
+	a := newServiceAccountAuth("id", "secret", "1", srv.URL)
+
+	const callers = 12
+	errs := make(chan error, callers)
+	for i := 0; i < callers; i++ {
+		go func() {
+			req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+			errs <- a.apply(context.Background(), req)
+		}()
+	}
+	for i := 0; i < callers; i++ {
+		var authErr *AuthError
+		if err := <-errs; !errors.As(err, &authErr) || authErr.StatusCode != http.StatusServiceUnavailable {
+			t.Errorf("every caller must get the endpoint's error, got %v", err)
+		}
+	}
+	if n := calls.Load(); n != 1 {
+		t.Errorf("token requests = %d, want 1 shared by all %d callers", n, callers)
+	}
+}
+
+// A caller whose context ends while it is queued behind a slow exchange has to
+// be able to leave, instead of waiting for an exchange it did not start.
+func TestServiceAccountAuth_AQueuedCallerLeavesWhenItsContextIsCancelled(t *testing.T) {
+	var calls atomic.Int32
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		select { // hang until the test lets go
+		case <-release:
+		case <-r.Context().Done():
+		}
+		_, _ = w.Write([]byte(`{"access_token":"ok","expires_in":900}`))
+	}))
+	defer srv.Close()
+	defer close(release)
+	a := newServiceAccountAuth("id", "secret", "1", srv.URL)
+
+	first := make(chan error, 1)
+	go func() {
+		req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+		first <- a.apply(context.Background(), req)
+	}()
+	for calls.Load() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+	err := a.apply(ctx, req)
+
+	if !errors.Is(err, context.DeadlineExceeded) || time.Since(start) > 3*time.Second {
+		t.Errorf("the queued caller must leave promptly with its own context error, got %v after %s", err, time.Since(start))
+	}
+	select {
+	case e := <-first:
+		t.Errorf("the exchange that is still hanging must not have been disturbed, but it finished with %v", e)
+	default:
+	}
+}
+
+func TestServiceAccountAuth_AFailureIsForgottenAfterTheWindowAndOnSuccess(t *testing.T) {
+	srv, calls := statusTokenServer(t, 1, http.StatusServiceUnavailable) // fails once, then recovers
+	a := newServiceAccountAuth("id", "secret", "1", srv.URL)
+	clock := newFakeClock()
+	a.now = clock.now
+	apply := func() error {
+		req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+		return a.apply(context.Background(), req)
+	}
+
+	if err := apply(); err == nil {
+		t.Fatal("the first exchange should fail")
+	}
+	if err := apply(); err == nil || calls.Load() != 1 {
+		t.Fatalf("inside the window the failure is returned without a request: err=%v requests=%d", err, calls.Load())
+	}
+	clock.advance(tokenFailureMemory + time.Second)
+	if err := apply(); err != nil || calls.Load() != 2 {
+		t.Fatalf("after the window a new attempt is made, and it now succeeds: err=%v requests=%d", err, calls.Load())
+	}
+	if a.failErr != nil {
+		t.Error("a success must clear the remembered failure")
+	}
+}
+
+func TestServiceAccountAuth_ACancelledCallerIsNotRememberedAsAnEndpointFailure(t *testing.T) {
+	var calls atomic.Int32
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 1 {
+			select {
+			case <-r.Context().Done():
+			case <-release:
+			}
+			return
+		}
+		_, _ = w.Write([]byte(`{"access_token":"ok","expires_in":900}`))
+	}))
+	defer srv.Close()
+	defer close(release)
+	a := newServiceAccountAuth("id", "secret", "1", srv.URL)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		for calls.Load() == 0 {
+			time.Sleep(time.Millisecond)
+		}
+		cancel() // cancelled while its own request is in flight
+	}()
+	req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+	if err := a.apply(ctx, req); err == nil {
+		t.Fatal("the cancelled caller must see an error")
+	}
+	req2, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+	if err := a.apply(context.Background(), req2); err != nil {
+		t.Errorf("someone else's cancellation says nothing about the endpoint: %v", err)
 	}
 }

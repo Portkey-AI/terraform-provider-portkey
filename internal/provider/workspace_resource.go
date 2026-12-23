@@ -219,7 +219,8 @@ func (r *workspaceResource) Create(ctx context.Context, req resource.CreateReque
 			"Prisma AIRS does not allow creating workspaces through the API. Create the workspace "+
 				"\""+plan.Name.ValueString()+"\" in Strata Cloud Manager, then bring it under Terraform with:\n\n"+
 				"  terraform import portkey_workspace.<name> <workspace-id>\n\n"+
-				"Once imported, its name, description, defaults and limits can be managed here.",
+				"Once imported, its defaults, limits and security settings can be managed here. Its name and\n"+
+				"description stay managed in Strata Cloud Manager, so set them in the configuration to match.",
 		)
 		return
 	}
@@ -742,10 +743,14 @@ func (r *workspaceResource) ImportState(ctx context.Context, req resource.Import
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("force_delete"), false)...)
 }
 
-// ModifyPlan rejects name, description and icon changes on Prisma AIRS. Those
-// fields belong to Strata Cloud Manager: the API accepts the update with a 200
-// but ignores it, so without this Terraform would report success and then show
-// the same diff on every plan.
+// ModifyPlan rejects name and description changes on Prisma AIRS. Those fields
+// belong to Strata Cloud Manager: the API accepts the update with a 200 but
+// ignores it, so without this Terraform would report success and then fail with
+// an inconsistent result or show the same diff on every plan. The icon is not
+// blocked: AIRS honours it.
+//
+// Removing description from the configuration is a change too (the planned null
+// differs from the stored value), and null and "" are treated as the same.
 func (r *workspaceResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	if r.client == nil || r.client.Mode != client.ModeAIRS || req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
 		return // not AIRS, or creating or destroying
@@ -763,17 +768,20 @@ func (r *workspaceResource) ModifyPlan(ctx context.Context, req resource.ModifyP
 	}{
 		{"name", plan.Name, state.Name},
 		{"description", plan.Description, state.Description},
-		{"icon", plan.Icon, state.Icon},
 	} {
-		// Unknown or null planned values are not changes the user asked for.
-		if f.plan.IsNull() || f.plan.IsUnknown() || f.plan.Equal(f.state) {
-			continue
+		if f.plan.IsUnknown() || f.plan.ValueString() == f.state.ValueString() {
+			continue // not known yet, or unchanged (null and "" are the same)
+		}
+		detail := "Prisma AIRS ignores " + f.attr + " changes made through the API. Change it in Strata Cloud Manager, " +
+			"then update your configuration to match."
+		if f.plan.IsNull() || f.plan.ValueString() == "" {
+			detail = "The configuration has no " + f.attr + ", but the workspace has \"" + f.state.ValueString() + "\" and Prisma AIRS will not clear it through the API. " +
+				"Set " + f.attr + " = \"" + f.state.ValueString() + "\" to match, or change it in Strata Cloud Manager first."
 		}
 		resp.Diagnostics.AddAttributeError(
 			path.Root(f.attr),
 			"Workspace "+f.attr+" is managed in Strata Cloud Manager",
-			"Prisma AIRS ignores "+f.attr+" changes made through the API. Change it in Strata Cloud Manager, "+
-				"then run terraform refresh so the configuration matches.",
+			detail,
 		)
 	}
 }

@@ -21,8 +21,8 @@ Fetches a Portkey API Key by ID.
 
 ### Optional
 
-- `sub_type` (String) Sub-type of API key: 'service' or 'user'. Required with Prisma AIRS authentication.
-- `workspace_id` (String) Workspace ID for workspace-level keys. Required with Prisma AIRS authentication, where lookups are scoped to a workspace (use the workspace UUID).
+- `sub_type` (String) Sub-type of API key: 'service' or 'user'. Required with Prisma AIRS authentication. Not used, and cannot be set, with a Portkey API key.
+- `workspace_id` (String) Workspace ID for workspace-level keys. Required with Prisma AIRS authentication, where lookups are scoped to a workspace (use the workspace UUID). Not used, and cannot be set, with a Portkey API key.
 
 ### Read-Only
 

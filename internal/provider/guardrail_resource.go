@@ -414,8 +414,14 @@ func (r *guardrailResource) preserveJSONFormatting(oldJSON, newJSON string) type
 	return types.StringValue(newJSON)
 }
 
-// preserveChecksFormatting handles is_enabled normalization for guardrail checks
-// The API may omit is_enabled when it's true (the default), but the user may have explicitly set it
+// preserveChecksFormatting keeps the user's own formatting of guardrail checks
+// when the API's version differs only in ways the API introduces itself:
+//   - is_enabled: the API may omit it when true (the default), but the user may
+//     have set it explicitly;
+//   - parameters.failOnError: the API fills it in when omitted (see
+//     dropServerAddedFailOnError).
+//
+// Anything else that differs is a real change and the API's value is returned.
 func (r *guardrailResource) preserveChecksFormatting(oldJSON, newJSON string) types.String {
 	if oldJSON == "" {
 		return types.StringValue(newJSON)
@@ -455,20 +461,29 @@ func (r *guardrailResource) preserveChecksFormatting(oldJSON, newJSON string) ty
 	return types.StringValue(newJSON)
 }
 
-// dropServerAddedFailOnError removes parameters.failOnError from the API's
-// checks wherever the user's checks did not set it. The API fills it in
-// (true on create, false on a later update), which Terraform would otherwise
-// report as a diff or reject as an inconsistent result after apply. A value
+// dropServerAddedFailOnError removes what the API adds to checks on its own,
+// wherever the user's checks did not set it: parameters.failOnError (true on
+// create, false on a later update) and, for a check written without any
+// parameters, the "parameters" object that only holds it. Left in, Terraform
+// would report a diff or reject the apply as an inconsistent result. A value
 // the user did set is kept and still compared.
+//
+// Note this also hides a server-side flip of failOnError that the user never
+// set: an update can leave a guardrail failing open with no Terraform diff.
+// Set failOnError explicitly in the check if fail-closed behaviour matters.
 func dropServerAddedFailOnError(userChecks, apiChecks []map[string]interface{}) {
 	for i, api := range apiChecks {
 		apiParams, ok := api["parameters"].(map[string]interface{})
 		if !ok || i >= len(userChecks) {
 			continue
 		}
-		userParams, _ := userChecks[i]["parameters"].(map[string]interface{})
-		if _, userSet := userParams["failOnError"]; !userSet {
-			delete(apiParams, "failOnError")
+		userParams, userHadParams := userChecks[i]["parameters"].(map[string]interface{})
+		if _, userSet := userParams["failOnError"]; userSet {
+			continue
+		}
+		delete(apiParams, "failOnError")
+		if len(apiParams) == 0 && !userHadParams {
+			delete(api, "parameters")
 		}
 	}
 }

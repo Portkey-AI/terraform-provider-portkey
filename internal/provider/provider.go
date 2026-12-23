@@ -91,7 +91,7 @@ func (p *portkeyProvider) Schema(_ context.Context, _ provider.SchemaRequest, re
 				Optional:    true,
 			},
 			"max_retries": schema.Int64Attribute{
-				Description: "Maximum number of retries for transient HTTP failures (network errors and 5xx responses). " +
+				Description: "Maximum number of retries for transient HTTP failures (network errors, 429 and 5xx responses), including the Prisma AIRS access token request. " +
 					"Must be a non-negative integer. Defaults to 4 (5 attempts total). Set to 0 to disable retries. " +
 					"Can also be set via the PORTKEY_MAX_RETRIES environment variable.",
 				Optional: true,

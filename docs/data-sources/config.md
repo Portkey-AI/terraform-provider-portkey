@@ -21,7 +21,7 @@ Use this data source to get information about a Portkey config.
 
 ### Optional
 
-- `workspace_id` (String) Workspace ID the config belongs to. Required with Prisma AIRS authentication, where lookups are scoped to a workspace (use the workspace UUID).
+- `workspace_id` (String) Workspace ID the config belongs to. Required with Prisma AIRS authentication, where lookups are scoped to a workspace (use the workspace UUID). Not used, and cannot be set, with a Portkey API key.
 
 ### Read-Only
 

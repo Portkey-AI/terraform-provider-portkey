@@ -71,12 +71,15 @@ resource "portkey_workspace" "team" {
 ```
 
 - `terraform destroy` removes the workspace from state only, with a warning. It is not deleted.
-- Changing `name`, `description` or `icon` is rejected at plan time: Prisma AIRS ignores those changes made through
-  the API. Change them in Strata Cloud Manager.
+- Changing `name` or `description` is rejected at plan time: Prisma AIRS ignores those changes made through the
+  API. Change them in Strata Cloud Manager and make the configuration match. Removing `description` from the
+  configuration counts as a change, so after importing a workspace that has a description, set it to the same value.
+  The `icon` can be managed here.
 
 ## Other differences
 
 - Use the workspace **UUID**, not the slug, in `workspace_id`.
-- The by-ID data sources (`portkey_config`, `portkey_guardrail`, the two policies and `portkey_api_key`) need
-  `workspace_id` (and `sub_type` for keys).
+- The by-ID data sources (`portkey_config`, the two policies and `portkey_api_key`) need `workspace_id` (and
+  `sub_type` for keys). `portkey_guardrail` takes it only for a workspace-level guardrail; leave it unset to read an
+  organisation-level one. With a Portkey API key these attributes cannot be set.
 - Importing a `portkey_api_key` is not supported.

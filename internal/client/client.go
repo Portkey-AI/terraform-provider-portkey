@@ -991,6 +991,7 @@ func (c *Client) ListIntegrations(ctx context.Context) ([]Integration, error) {
 	const maxPages = 1000 // guard against a server that never reports an end
 
 	var all []Integration
+	var firstOfPrevious string
 	for page := 0; page < maxPages; page++ {
 		respBody, err := c.doRequest(ctx, http.MethodGet,
 			fmt.Sprintf("/integrations?page_size=%d&current_page=%d", pageSize, page), nil)
@@ -1006,12 +1007,21 @@ func (c *Client) ListIntegrations(ctx context.Context) ([]Integration, error) {
 			return nil, fmt.Errorf("error unmarshaling response: %w", err)
 		}
 
+		// A server that ignores current_page answers every request with the same
+		// page; stop rather than collect it a thousand times over.
+		if page > 0 && len(response.Data) > 0 && response.Data[0].ID == firstOfPrevious {
+			return nil, fmt.Errorf("listing integrations: the server returned the same page twice (page %d); it may not support pagination", page)
+		}
+		if len(response.Data) > 0 {
+			firstOfPrevious = response.Data[0].ID
+		}
+
 		all = append(all, response.Data...)
 		if len(response.Data) < pageSize || (response.Total != nil && len(all) >= *response.Total) {
-			break
+			return all, nil
 		}
 	}
-	return all, nil
+	return nil, fmt.Errorf("listing integrations did not finish after %d pages", maxPages)
 }
 
 // UpdateIntegration updates an integration

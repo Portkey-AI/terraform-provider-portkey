@@ -10,10 +10,12 @@ import (
 	"github.com/portkey-ai/terraform-provider-portkey/internal/client"
 )
 
-// unsupportedOnAIRS lists every resource and data source the Prisma AIRS Admin
-// API does not expose. Anything not listed here must work in AIRS mode, so
-// adding a resource without deciding which side it is on shows up as a failure
-// of the "supported" assertions below.
+// Every resource and data source is classified here, in exactly one of two
+// lists, and the test below fails for any that is in neither: adding one forces
+// a decision about whether Prisma AIRS exposes it.
+//
+// unsupportedOnAIRS are those the Prisma AIRS Admin API does not expose; they
+// must call rejectOnAIRS so using one fails at plan time.
 var unsupportedOnAIRS = map[string]bool{
 	"portkey_user": true, "portkey_users": true, "portkey_user_invite": true, "portkey_workspace_member": true,
 	"portkey_prompt": true, "portkey_prompts": true, "portkey_prompt_partial": true, "portkey_prompt_partials": true,
@@ -21,6 +23,40 @@ var unsupportedOnAIRS = map[string]bool{
 	"portkey_organisation_defaults":   true,
 	"portkey_scim_workspace_mapping":  true,
 	"portkey_scim_workspace_mappings": true,
+}
+
+// supportedOnAIRS are those that work with Prisma AIRS (see
+// docs/guides/prisma-airs.md for which have been verified against a live
+// tenant). They must not reject AIRS.
+var supportedOnAIRS = map[string]bool{
+	"portkey_api_key":                          true,
+	"portkey_api_keys":                         true,
+	"portkey_config":                           true,
+	"portkey_configs":                          true,
+	"portkey_guardrail":                        true,
+	"portkey_guardrails":                       true,
+	"portkey_integration":                      true,
+	"portkey_integration_model_access":         true,
+	"portkey_integration_models":               true,
+	"portkey_integration_workspace_access":     true,
+	"portkey_integration_workspaces":           true,
+	"portkey_integrations":                     true,
+	"portkey_mcp_integration":                  true,
+	"portkey_mcp_integration_capabilities":     true,
+	"portkey_mcp_integration_workspace_access": true,
+	"portkey_mcp_integrations":                 true,
+	"portkey_provider":                         true,
+	"portkey_providers":                        true,
+	"portkey_rate_limits_policies":             true,
+	"portkey_rate_limits_policy":               true,
+	"portkey_secret_reference":                 true,
+	"portkey_secret_references":                true,
+	"portkey_usage_limits_policies":            true,
+	"portkey_usage_limits_policy":              true,
+	"portkey_workspace":                        true,
+	"portkey_workspace_defaults":               true,
+	"portkey_workspace_security_settings":      true,
+	"portkey_workspaces":                       true,
 }
 
 func airsClient(t *testing.T) *client.Client {
@@ -38,7 +74,7 @@ func TestAIRSMode_RejectsUnsupportedResourcesAndDataSources(t *testing.T) {
 	airs := airsClient(t)
 	portkey, _ := client.NewClient("https://x", "k")
 
-	var rejected, supported []string
+	var rejected, supported, allNames []string
 
 	for _, newRes := range p.Resources(ctx) {
 		r := newRes()
@@ -55,6 +91,7 @@ func TestAIRSMode_RejectsUnsupportedResourcesAndDataSources(t *testing.T) {
 				t.Errorf("resource %s (airs=%v): error=%v, want %v", mresp.TypeName, mode.airs, resp.Diagnostics.HasError(), wantErr)
 			}
 			if mode.airs {
+				allNames = append(allNames, mresp.TypeName)
 				if wantErr {
 					rejected = append(rejected, mresp.TypeName)
 				} else {
@@ -78,9 +115,30 @@ func TestAIRSMode_RejectsUnsupportedResourcesAndDataSources(t *testing.T) {
 			if resp.Diagnostics.HasError() != wantErr {
 				t.Errorf("data source %s (airs=%v): error=%v, want %v", mresp.TypeName, mode.airs, resp.Diagnostics.HasError(), wantErr)
 			}
-			if mode.airs && wantErr {
-				rejected = append(rejected, mresp.TypeName)
+			if mode.airs {
+				allNames = append(allNames, mresp.TypeName)
+				if wantErr {
+					rejected = append(rejected, mresp.TypeName)
+				}
 			}
+		}
+	}
+
+	// Every registered name is classified exactly once, and every classified
+	// name is registered.
+	registered := map[string]bool{}
+	for _, n := range allNames {
+		registered[n] = true
+	}
+	for n := range registered {
+		inU, inS := unsupportedOnAIRS[n], supportedOnAIRS[n]
+		if inU == inS {
+			t.Errorf("%s must be listed in exactly one of unsupportedOnAIRS and supportedOnAIRS (unsupported=%v supported=%v)", n, inU, inS)
+		}
+	}
+	for n := range supportedOnAIRS {
+		if !registered[n] {
+			t.Errorf("%s is listed as supported but nothing with that name is registered", n)
 		}
 	}
 

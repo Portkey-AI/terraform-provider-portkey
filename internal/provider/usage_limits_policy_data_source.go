@@ -64,7 +64,7 @@ func (d *usageLimitsPolicyDataSource) Schema(_ context.Context, _ datasource.Sch
 				Computed:    true,
 			},
 			"workspace_id": schema.StringAttribute{
-				Description: "Workspace ID the policy belongs to. Required with Prisma AIRS authentication, where lookups are scoped to a workspace (use the workspace UUID).",
+				Description: "Workspace ID the policy belongs to. Required with Prisma AIRS authentication, where lookups are scoped to a workspace (use the workspace UUID). Not used, and cannot be set, with a Portkey API key.",
 				Optional:    true,
 				Computed:    true,
 			},
@@ -144,8 +144,7 @@ func (d *usageLimitsPolicyDataSource) Read(ctx context.Context, req datasource.R
 		return
 	}
 
-	if d.client.Mode == client.ModeAIRS && state.WorkspaceID.ValueString() == "" {
-		resp.Diagnostics.AddError("workspace_id is required", "With Prisma AIRS authentication, "+"portkey_usage_limits_policy"+" lookups need workspace_id (the workspace UUID).")
+	if !checkDataSourceScope(d.client, "portkey_usage_limits_policy", state.WorkspaceID, nil, true, &resp.Diagnostics) {
 		return
 	}
 	configWorkspaceID := state.WorkspaceID

@@ -64,7 +64,7 @@ func (d *guardrailDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 				Computed:    true,
 			},
 			"workspace_id": schema.StringAttribute{
-				Description: "Workspace ID the guardrail belongs to. Required with Prisma AIRS authentication, where lookups are scoped to a workspace (use the workspace UUID).",
+				Description: "Workspace ID the guardrail belongs to. With Prisma AIRS authentication, set this to look up a workspace-level guardrail (use the workspace UUID); leave it unset to look up an organisation-level guardrail. Not used, and cannot be set, with a Portkey API key.",
 				Optional:    true,
 				Computed:    true,
 			},
@@ -124,8 +124,7 @@ func (d *guardrailDataSource) Read(ctx context.Context, req datasource.ReadReque
 		return
 	}
 
-	if d.client.Mode == client.ModeAIRS && state.WorkspaceID.ValueString() == "" {
-		resp.Diagnostics.AddError("workspace_id is required", "With Prisma AIRS authentication, "+"portkey_guardrail"+" lookups need workspace_id (the workspace UUID).")
+	if !checkDataSourceScope(d.client, "portkey_guardrail", state.WorkspaceID, nil, false, &resp.Diagnostics) {
 		return
 	}
 	configWorkspaceID := state.WorkspaceID

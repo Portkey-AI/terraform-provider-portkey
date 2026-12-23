@@ -134,39 +134,88 @@ func TestGuardrailResource_AIRS_CreateRoutesByWorkspace(t *testing.T) {
 	}
 }
 
-func TestWorkspaceResource_AIRS_RejectsNameAndDescriptionChanges(t *testing.T) {
+func TestWorkspaceResource_AIRS_ModifyPlan(t *testing.T) {
 	str := func(v string) tftypes.Value { return tftypes.NewValue(tftypes.String, v) }
-	r, sresp := newWorkspaceResource(airsClientFailingOnRequests(t))
-	state := tfsdk.State{Schema: sresp.Schema, Raw: workspaceRaw(t, sresp, map[string]tftypes.Value{
-		"id": str("w"), "name": str("tf-test"), "description": str("Terraform Tests"),
-	})}
+	null := tftypes.NewValue(tftypes.String, nil)
+	unknown := tftypes.NewValue(tftypes.String, tftypes.UnknownValue)
 
-	plan := func(name, desc string) tfsdk.Plan {
-		return tfsdk.Plan{Schema: sresp.Schema, Raw: workspaceRaw(t, sresp, map[string]tftypes.Value{
-			"id": str("w"), "name": str(name), "description": str(desc),
-		})}
+	_, sresp := newWorkspaceResource(airsClientFailingOnRequests(t))
+	object := func(name, desc, icon tftypes.Value) tftypes.Value {
+		return workspaceRaw(t, sresp, map[string]tftypes.Value{"id": str("w"), "name": name, "description": desc, "icon": icon})
 	}
-	run := func(p tfsdk.Plan) *resource.ModifyPlanResponse {
-		resp := &resource.ModifyPlanResponse{Plan: p}
-		r.ModifyPlan(context.Background(), resource.ModifyPlanRequest{State: state, Plan: p}, resp)
+	// The workspace as it exists: a name and a description, no icon.
+	existing := object(str("tf-test"), str("Terraform Tests"), null)
+
+	run := func(airs bool, state, plan tftypes.Value) *resource.ModifyPlanResponse {
+		c := airsClientFailingOnRequests(t)
+		if !airs {
+			c, _ = client.NewClient("https://x", "k")
+		}
+		r, _ := newWorkspaceResource(c)
+		req := resource.ModifyPlanRequest{
+			State: tfsdk.State{Schema: sresp.Schema, Raw: state},
+			Plan:  tfsdk.Plan{Schema: sresp.Schema, Raw: plan},
+		}
+		resp := &resource.ModifyPlanResponse{Plan: req.Plan}
+		r.ModifyPlan(context.Background(), req, resp)
 		return resp
 	}
 
-	if resp := run(plan("tf-test", "Terraform Tests")); resp.Diagnostics.HasError() {
-		t.Errorf("an unchanged workspace must plan cleanly: %v", resp.Diagnostics)
+	cases := []struct {
+		name     string
+		plan     tftypes.Value
+		wantErr  string // substring of the summary; "" means no error
+		wantHint string // substring of the detail
+	}{
+		{"unchanged", object(str("tf-test"), str("Terraform Tests"), null), "", ""},
+		{"description changed", object(str("tf-test"), str("changed"), null), "description is managed in Strata Cloud Manager", "update your configuration"},
+		{"name changed", object(str("renamed"), str("Terraform Tests"), null), "name is managed in Strata Cloud Manager", ""},
+		{"description removed from configuration", object(str("tf-test"), null, null), "description is managed in Strata Cloud Manager", `description = "Terraform Tests"`},
+		{"description set to empty", object(str("tf-test"), str(""), null), "description is managed in Strata Cloud Manager", `description = "Terraform Tests"`},
+		{"description not known yet", object(str("tf-test"), unknown, null), "", ""},
+		// AIRS honours the icon (checked against a live tenant), so it must not be blocked.
+		{"icon added", object(str("tf-test"), str("Terraform Tests"), str("🧪")), "", ""},
 	}
-	if resp := run(plan("tf-test", "changed")); !resp.Diagnostics.HasError() ||
-		!strings.Contains(resp.Diagnostics[0].Summary(), "description is managed in Strata Cloud Manager") {
-		t.Errorf("a description change must be rejected, got %v", resp.Diagnostics)
-	}
-	if resp := run(plan("renamed", "Terraform Tests")); !resp.Diagnostics.HasError() {
-		t.Error("a name change must be rejected")
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := run(true, existing, tc.plan)
+			if tc.wantErr == "" {
+				if resp.Diagnostics.HasError() {
+					t.Fatalf("must plan cleanly: %v", resp.Diagnostics)
+				}
+				return
+			}
+			if !resp.Diagnostics.HasError() || !strings.Contains(resp.Diagnostics[0].Summary(), tc.wantErr) {
+				t.Fatalf("want an error containing %q, got %v", tc.wantErr, resp.Diagnostics)
+			}
+			if !strings.Contains(resp.Diagnostics[0].Detail(), tc.wantHint) {
+				t.Errorf("detail %q should contain %q", resp.Diagnostics[0].Detail(), tc.wantHint)
+			}
+			if strings.Contains(resp.Diagnostics[0].Detail(), "terraform refresh") {
+				t.Errorf("terraform refresh updates state, not configuration, so it must not be suggested")
+			}
+		})
 	}
 
-	// Portkey is unaffected.
-	pk, _ := client.NewClient("https://x", "k")
-	r.client = pk
-	if resp := run(plan("renamed", "changed")); resp.Diagnostics.HasError() {
-		t.Errorf("Portkey mode must allow name changes: %v", resp.Diagnostics)
-	}
+	t.Run("null and empty description are the same", func(t *testing.T) {
+		noDesc := object(str("tf-test"), null, null)
+		if resp := run(true, noDesc, object(str("tf-test"), str(""), null)); resp.Diagnostics.HasError() {
+			t.Errorf("null -> \"\" is no change: %v", resp.Diagnostics)
+		}
+	})
+	t.Run("creating is not checked", func(t *testing.T) {
+		if resp := run(true, tftypes.NewValue(existing.Type(), nil), object(str("x"), str("y"), null)); resp.Diagnostics.HasError() {
+			t.Errorf("create must not be rejected here: %v", resp.Diagnostics)
+		}
+	})
+	t.Run("destroying is not checked", func(t *testing.T) {
+		if resp := run(true, existing, tftypes.NewValue(existing.Type(), nil)); resp.Diagnostics.HasError() {
+			t.Errorf("destroy must not be rejected here: %v", resp.Diagnostics)
+		}
+	})
+	t.Run("Portkey allows name and description changes", func(t *testing.T) {
+		if resp := run(false, existing, object(str("renamed"), str("changed"), null)); resp.Diagnostics.HasError() {
+			t.Errorf("Portkey mode must allow it: %v", resp.Diagnostics)
+		}
+	})
 }

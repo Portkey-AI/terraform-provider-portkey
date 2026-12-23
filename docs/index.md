@@ -19,9 +19,9 @@ Using Prisma AIRS? See [Prisma AIRS](guides/prisma-airs.md) for the supported re
 ### Optional
 
 - `api_key` (String, Sensitive) Admin API key for Portkey. Can also be set via PORTKEY_API_KEY environment variable. Cannot be combined with service account credentials.
-- `auth_url` (String) OAuth2 token endpoint for service account auth. Defaults to https://auth.apps.paloaltonetworks.com/oauth2/access_token. Can also be set via PORTKEY_AUTH_URL; override for non-production environments.
+- `auth_url` (String) OAuth2 token endpoint for service account auth. Defaults to https://auth.apps.paloaltonetworks.com/oauth2/access_token. Must be https (plain http only for loopback). Can also be set via PORTKEY_AUTH_URL; override for non-production environments.
 - `base_url` (String) Base URL for the API. Defaults to https://api.portkey.ai/v1 with an api_key, or https://api.apps.paloaltonetworks.com with service account credentials. Can be set via PORTKEY_BASE_URL for self-hosted deployments.
 - `client_id` (String) Prisma AIRS service account client ID. Can also be set via PORTKEY_CLIENT_ID. Requires client_secret and tsg_id.
 - `client_secret` (String, Sensitive) Prisma AIRS service account client secret. Can also be set via PORTKEY_CLIENT_SECRET.
-- `max_retries` (Number) Maximum number of retries for transient HTTP failures (network errors and 5xx responses). Must be a non-negative integer. Defaults to 4 (5 attempts total). Set to 0 to disable retries. Can also be set via the PORTKEY_MAX_RETRIES environment variable.
+- `max_retries` (Number) Maximum number of retries for transient HTTP failures (network errors, 429 and 5xx responses), including the Prisma AIRS access token request. Must be a non-negative integer. Defaults to 4 (5 attempts total). Set to 0 to disable retries. Can also be set via the PORTKEY_MAX_RETRIES environment variable.
 - `tsg_id` (String) Tenant service group (TSG) ID the access token is scoped to. Can also be set via PORTKEY_TSG_ID.

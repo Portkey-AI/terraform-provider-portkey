@@ -522,3 +522,53 @@ func TestPreserveChecksFormatting_IgnoresServerAddedFailOnError(t *testing.T) {
 		t.Errorf("a user-set failOnError difference was hidden: %s", got)
 	}
 }
+
+// The API adds parameters.failOnError even to a check written without any
+// parameters, so the API's object has a "parameters" the user never wrote.
+func TestPreserveChecksFormatting_CheckWithoutParameters(t *testing.T) {
+	r := &guardrailResource{}
+
+	user := `[{"id":"default.wordCount"}]`
+	api := `[{"id":"default.wordCount","parameters":{"failOnError":true}}]`
+	if got := r.preserveChecksFormatting(user, api).ValueString(); got != user {
+		t.Errorf("a check with no parameters came back as %s, want the user's value", got)
+	}
+
+	// An explicit empty parameters object the user wrote is kept distinct.
+	userEmpty := `[{"id":"default.wordCount","parameters":{}}]`
+	if got := r.preserveChecksFormatting(userEmpty, api).ValueString(); got != userEmpty {
+		t.Errorf("an explicit empty parameters object came back as %s, want the user's value", got)
+	}
+
+	// Mixed: some checks with parameters, some without, and a real change in one.
+	mixedUser := `[{"id":"a"},{"id":"b","parameters":{"x":1}}]`
+	mixedAPI := `[{"id":"a","parameters":{"failOnError":false}},{"id":"b","parameters":{"failOnError":false,"x":1}}]`
+	if got := r.preserveChecksFormatting(mixedUser, mixedAPI).ValueString(); got != mixedUser {
+		t.Errorf("mixed checks came back as %s, want the user's value", got)
+	}
+	mixedChanged := `[{"id":"a","parameters":{"failOnError":false}},{"id":"b","parameters":{"failOnError":false,"x":2}}]`
+	if got := r.preserveChecksFormatting(mixedUser, mixedChanged).ValueString(); got != mixedChanged {
+		t.Errorf("a genuine change was hidden: %s", got)
+	}
+
+	// A check that gained real parameters server-side is a real difference.
+	gained := `[{"id":"default.wordCount","parameters":{"failOnError":true,"minWords":3}}]`
+	if got := r.preserveChecksFormatting(user, gained).ValueString(); got != gained {
+		t.Errorf("server-added real parameters were hidden: %s", got)
+	}
+}
+
+// Setting failOnError matching the API's value must be kept (not dropped just
+// because it is also the server default), and a mismatch must show.
+func TestPreserveChecksFormatting_UserSetFailOnErrorIsComparedNotDropped(t *testing.T) {
+	r := &guardrailResource{}
+	user := `[{"id":"a","parameters":{"failOnError":true}}]`
+	same := `[{"id":"a","parameters":{"failOnError":true}}]`
+	flipped := `[{"id":"a","parameters":{"failOnError":false}}]`
+	if got := r.preserveChecksFormatting(user, same).ValueString(); got != user {
+		t.Errorf("matching user-set failOnError: got %s", got)
+	}
+	if got := r.preserveChecksFormatting(user, flipped).ValueString(); got != flipped {
+		t.Errorf("a flipped user-set failOnError must be reported: got %s", got)
+	}
+}

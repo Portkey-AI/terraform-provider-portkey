@@ -929,3 +929,109 @@ func TestServiceAccountAuth_CancelledContextStopsRetrying(t *testing.T) {
 		t.Errorf("want a prompt context.Canceled, got %v after %s", err, time.Since(start))
 	}
 }
+
+func TestServiceAccountAuth_RetryClassification(t *testing.T) {
+	retried := []int{429, 500, 502, 503, 504}
+	notRetried := []int{400, 401, 403, 404, 422, 501, 505}
+	attempts := func(status int) int32 {
+		srv, calls := flakyTokenServer(t, 100, status)
+		a := fastRetries(newServiceAccountAuth("id", "secret", "1", srv.URL, 2))
+		req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+		_ = a.apply(context.Background(), req)
+		return calls.Load()
+	}
+	for _, status := range retried {
+		if n := attempts(status); n != 3 {
+			t.Errorf("status %d: %d attempts, want 3 (retried)", status, n)
+		}
+	}
+	for _, status := range notRetried {
+		if n := attempts(status); n != 1 {
+			t.Errorf("status %d: %d attempts, want 1 (not retried)", status, n)
+		}
+	}
+}
+
+// countingFailingTransport fails every request at the network level.
+type countingFailingTransport struct{ calls atomic.Int32 }
+
+func (c *countingFailingTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	c.calls.Add(1)
+	return nil, errors.New("connection refused")
+}
+
+func TestServiceAccountAuth_NetworkErrorsAreRetriedUnlessTheContextIsDone(t *testing.T) {
+	newAuth := func() (*serviceAccountAuth, *countingFailingTransport) {
+		tr := &countingFailingTransport{}
+		a := fastRetries(newServiceAccountAuth("id", "secret", "1", "https://auth.invalid/token", 2))
+		a.httpClient = &http.Client{Transport: tr}
+		return a, tr
+	}
+	req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+
+	a, tr := newAuth()
+	if err := a.apply(context.Background(), req); err == nil || tr.calls.Load() != 3 {
+		t.Errorf("a network failure should use the whole budget: %d attempts, err=%v", tr.calls.Load(), err)
+	}
+
+	a, tr = newAuth()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := a.apply(ctx, req); err == nil || tr.calls.Load() != 1 {
+		t.Errorf("with a cancelled context there is nothing to retry: %d attempts, err=%v", tr.calls.Load(), err)
+	}
+}
+
+func TestServiceAccountAuth_NegativeBudgetStillMakesAnAttemptAndNeverReturnsAnEmptyToken(t *testing.T) {
+	srv, calls := flakyTokenServer(t, 0, 0)
+	a := newServiceAccountAuth("id", "secret", "1", srv.URL, -5)
+	req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+	if err := a.apply(context.Background(), req); err != nil {
+		t.Fatalf("a negative budget must behave like zero retries: %v", err)
+	}
+	if got := req.Header.Get("Authorization"); got != "Bearer ok" || calls.Load() != 1 {
+		t.Errorf("Authorization = %q after %d attempts, want a real token after 1", got, calls.Load())
+	}
+
+	failing, _ := flakyTokenServer(t, 100, http.StatusServiceUnavailable)
+	b := newServiceAccountAuth("id", "secret", "1", failing.URL, -1)
+	req2, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+	if err := b.apply(context.Background(), req2); err == nil {
+		t.Error("a failing endpoint must be an error, not an empty bearer token")
+	}
+	if got := req2.Header.Get("Authorization"); got != "" {
+		t.Errorf("no Authorization header may be set on failure, got %q", got)
+	}
+}
+
+// The retry budget configured on the client (max_retries) must reach the token
+// request, including the "no retries" and "invalid" values.
+func TestNewClientWithConfig_PassesMaxRetriesToTheTokenRequest(t *testing.T) {
+	attemptsFor := func(maxRetries *int, failures int) (int32, error) {
+		srv, calls := flakyTokenServer(t, failures, http.StatusServiceUnavailable)
+		c, err := NewClientWithConfig(ClientConfig{BaseURL: "https://x", ClientID: "a", ClientSecret: "b", TSGID: "1", AuthURL: srv.URL, MaxRetries: maxRetries})
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.auth.(*serviceAccountAuth).retryWait = 1
+		err = c.VerifyAuth(context.Background())
+		return calls.Load(), err
+	}
+	one, zero, negative := 1, 0, -3
+
+	if n, err := attemptsFor(&one, 100); n != 2 || err == nil {
+		t.Errorf("max_retries=1: %d attempts err=%v, want 2 and an error", n, err)
+	}
+	if n, err := attemptsFor(&zero, 100); n != 1 || err == nil {
+		t.Errorf("max_retries=0: %d attempts err=%v, want 1 and an error", n, err)
+	}
+	if n, err := attemptsFor(&negative, 100); n != 1 || err == nil {
+		t.Errorf("negative max_retries: %d attempts err=%v, want 1 and an error", n, err)
+	}
+	if n, err := attemptsFor(&one, 1); n != 2 || err != nil {
+		t.Errorf("max_retries=1 with one transient failure: %d attempts err=%v, want recovery on attempt 2", n, err)
+	}
+	if n, err := attemptsFor(nil, 3); n != 4 || err != nil {
+		t.Errorf("default budget with three transient failures: %d attempts err=%v, want recovery on attempt 4", n, err)
+	}
+}

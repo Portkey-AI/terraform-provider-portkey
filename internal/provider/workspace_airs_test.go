@@ -349,3 +349,37 @@ func TestWorkspaceResource_Read_RefreshesAClearedDescription(t *testing.T) {
 		}
 	}
 }
+
+// Once icon management is adopted, state already holds the name without the
+// icon. An emoji that is part of the real name must not be mistaken for the
+// icon prefix when the icon changes.
+func TestWorkspaceResource_AIRS_ModifyPlan_ChangingTheIconOfAWorkspaceWhoseNameHasAnEmoji(t *testing.T) {
+	str := func(v string) tftypes.Value { return tftypes.NewValue(tftypes.String, v) }
+	r, sresp := newWorkspaceResource(airsClientFailingOnRequests(t))
+	object := func(name, icon string) tftypes.Value {
+		return workspaceRaw(t, sresp, map[string]tftypes.Value{"id": str("w"), "name": str(name), "description": str("d"), "icon": str(icon)})
+	}
+	// The workspace is really called "🧪 team", and its managed icon is 🔥 (so the
+	// API reports "🔥 🧪 team" and state holds the stripped "🧪 team").
+	managed := object("🧪 team", "🔥")
+
+	plan := func(name, icon string) bool { // reports whether it was rejected
+		req := resource.ModifyPlanRequest{
+			State: tfsdk.State{Schema: sresp.Schema, Raw: managed},
+			Plan:  tfsdk.Plan{Schema: sresp.Schema, Raw: object(name, icon)},
+		}
+		resp := &resource.ModifyPlanResponse{Plan: req.Plan}
+		r.ModifyPlan(context.Background(), req, resp)
+		return resp.Diagnostics.HasError()
+	}
+
+	if plan("🧪 team", "🧪") {
+		t.Error("changing only the icon, to one that matches the emoji in the name, is not a rename")
+	}
+	if plan("🧪 team", "🌟") {
+		t.Error("changing only the icon is not a rename")
+	}
+	if !plan("team", "🧪") {
+		t.Error("dropping the emoji from the name is a rename, and must still be rejected")
+	}
+}

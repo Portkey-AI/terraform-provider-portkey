@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
@@ -248,5 +251,101 @@ func TestWorkspaceResource_AIRS_DestroyWarningSaysWhenForceDeleteWasIgnored(t *t
 	}
 	if d := warn(false); strings.Contains(d, "force_delete") {
 		t.Errorf("without force_delete the warning should not mention it: %q", d)
+	}
+}
+
+// An imported workspace that already has an icon reports its name with the
+// emoji prefix, and state keeps that name until the user opts in to icon
+// management. Opting in is not a rename.
+func TestWorkspaceResource_AIRS_ModifyPlan_AdoptingTheIconOfAnImportedWorkspace(t *testing.T) {
+	str := func(v string) tftypes.Value { return tftypes.NewValue(tftypes.String, v) }
+	null := tftypes.NewValue(tftypes.String, nil)
+
+	r, sresp := newWorkspaceResource(airsClientFailingOnRequests(t))
+	object := func(name, icon tftypes.Value) tftypes.Value {
+		return workspaceRaw(t, sresp, map[string]tftypes.Value{"id": str("w"), "name": name, "description": str("d"), "icon": icon})
+	}
+	// As imported: the API's name carries the icon, and the icon is not in state.
+	imported := object(str("🧪 team"), null)
+
+	plan := func(name, icon tftypes.Value) bool { // reports whether it was rejected
+		req := resource.ModifyPlanRequest{
+			State: tfsdk.State{Schema: sresp.Schema, Raw: imported},
+			Plan:  tfsdk.Plan{Schema: sresp.Schema, Raw: object(name, icon)},
+		}
+		resp := &resource.ModifyPlanResponse{Plan: req.Plan}
+		r.ModifyPlan(context.Background(), req, resp)
+		return resp.Diagnostics.HasError()
+	}
+
+	if plan(str("team"), str("🧪")) {
+		t.Error("name = \"team\" with icon = \"🧪\" only adopts the icon of a workspace called \"🧪 team\"; it is not a rename")
+	}
+	if !plan(str("other"), str("🧪")) {
+		t.Error("a different name with the icon is still a rename and must be rejected")
+	}
+	if plan(str("🧪 team"), null) {
+		t.Error("leaving the name as imported, with no icon configured, is no change")
+	}
+	if !plan(str("team"), null) {
+		t.Error("without an icon in the plan the prefixed name is the name, so \"team\" is a rename")
+	}
+	if !plan(str("team"), str("🔥")) {
+		t.Error("a different icon does not account for the prefix, so this is a rename")
+	}
+}
+
+// A description cleared outside Terraform must not linger in state: the API
+// reports it empty, and keeping the old value would hide that and, on AIRS,
+// leave a plan that cannot be made to match.
+func TestWorkspaceResource_Read_RefreshesAClearedDescription(t *testing.T) {
+	ws := testWorkspaceID
+	body := func(desc string) string {
+		return `{"id":"` + ws + `","name":"tf-test","slug":"ws-tf","description":"` + desc + `",` +
+			`"created_at":"2026-01-01T00:00:00.000Z","last_updated_at":"2026-01-01T00:00:00.000Z","is_default":0}`
+	}
+	read := func(t *testing.T, airs bool, apiDesc string, state *string) types.String {
+		t.Helper()
+		var c *client.Client
+		if airs {
+			c, _ = airsServing(t, func(*http.Request) (int, string) { return 200, body(apiDesc) })
+		} else {
+			var err error
+			api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(body(apiDesc))) }))
+			t.Cleanup(api.Close)
+			if c, err = client.NewClientWithConfig(client.ClientConfig{BaseURL: api.URL, APIKey: "k", MaxRetries: new(int)}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		r, sresp := newWorkspaceResource(c)
+		attrs := map[string]tftypes.Value{"id": tftypes.NewValue(tftypes.String, ws), "name": tftypes.NewValue(tftypes.String, "tf-test")}
+		if state != nil {
+			attrs["description"] = tftypes.NewValue(tftypes.String, *state)
+		}
+		st := tfsdk.State{Schema: sresp.Schema, Raw: workspaceRaw(t, sresp, attrs)}
+		resp := &resource.ReadResponse{State: st}
+		r.Read(context.Background(), resource.ReadRequest{State: st}, resp)
+		if resp.Diagnostics.HasError() {
+			t.Fatalf("read failed: %v", resp.Diagnostics)
+		}
+		var got types.String
+		resp.State.GetAttribute(context.Background(), path.Root("description"), &got)
+		return got
+	}
+	old, empty := "old description", ""
+
+	for _, airs := range []bool{true, false} {
+		if got := read(t, airs, "", &old); !got.IsNull() {
+			t.Errorf("airs=%v: a description cleared remotely must leave state, got %q", airs, got.ValueString())
+		}
+		if got := read(t, airs, "", &empty); got.IsNull() || got.ValueString() != "" {
+			t.Errorf("airs=%v: an empty description the user wrote must stay \"\", got %v", airs, got)
+		}
+		if got := read(t, airs, "", nil); !got.IsNull() {
+			t.Errorf("airs=%v: no description stays null, got %q", airs, got.ValueString())
+		}
+		if got := read(t, airs, "from the API", &old); got.ValueString() != "from the API" {
+			t.Errorf("airs=%v: a real description is taken from the API, got %q", airs, got.ValueString())
+		}
 	}
 }

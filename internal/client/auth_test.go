@@ -1196,3 +1196,56 @@ func TestServiceAccountAuth_ABrokenResponseBodyIsRetried(t *testing.T) {
 		t.Errorf("attempts=%d auth=%q, want recovery on attempt 3", calls.Load(), req.Header.Get("Authorization"))
 	}
 }
+
+// brokenBodyTokenServer answers every request with the given status and a body
+// that breaks off part-way (the connection is cut after a few bytes).
+func brokenBodyTokenServer(t *testing.T, status int) (*httptest.Server, *atomic.Int32) {
+	t.Helper()
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.Header().Set("Content-Length", "500")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(`{"error":"inv`)) // far fewer bytes than promised
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &calls
+}
+
+// A body cut short must not override what the status line already said: a 401
+// is a rejected credential however much of the body arrived, and repeating
+// cannot help.
+func TestServiceAccountAuth_ABrokenBodyDoesNotOverrideTheStatusClassification(t *testing.T) {
+	cases := []struct {
+		status       int
+		wantAttempts int32
+		wantRejected bool
+	}{
+		{http.StatusBadRequest, 1, true},
+		{http.StatusUnauthorized, 1, true},
+		{http.StatusForbidden, 1, true},
+		{http.StatusNotImplemented, 1, false},
+		{http.StatusHTTPVersionNotSupported, 1, false},
+		{http.StatusServiceUnavailable, 4, false}, // transient: the whole budget (1+3) is used
+		{http.StatusTooManyRequests, 4, false},
+	}
+	for _, tc := range cases {
+		t.Run(http.StatusText(tc.status), func(t *testing.T) {
+			srv, calls := brokenBodyTokenServer(t, tc.status)
+			a := fastRetries(newServiceAccountAuth("id", "secret", "1", srv.URL, 3))
+			req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+			err := a.apply(context.Background(), req)
+
+			var authErr *AuthError
+			if !errors.As(err, &authErr) || authErr.StatusCode != tc.status {
+				t.Fatalf("want an AuthError carrying status %d, got %v", tc.status, err)
+			}
+			if calls.Load() != tc.wantAttempts {
+				t.Errorf("attempts = %d, want %d", calls.Load(), tc.wantAttempts)
+			}
+			if authErr.RejectedCredentials() != tc.wantRejected {
+				t.Errorf("RejectedCredentials = %v, want %v", authErr.RejectedCredentials(), tc.wantRejected)
+			}
+		})
+	}
+}

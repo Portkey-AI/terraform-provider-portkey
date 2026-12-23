@@ -1,0 +1,47 @@
+internal/client/auth_test.go
+  s_3619712acba5d9::t_100ab0f1e480ac 702,704-705,711-715,717,719,728-729,733
+  s_3619712acba5d9::t_865811d5f05ad0 739-781
+  s_3619712acba5d9::t_3809603e97a840 621-701,718,720-727,730-732,734-738
+  s_3619712acba5d9::t_ab7c794dff9e8d 703,706-710,716
+internal/provider/workspace_resource.go
+  s_3619712acba5d9::t_c8a3cf0049433c 163,694-701
+CHANGELOG.md
+  s_3619712acba5d9::t_779d192cdbba2b 13-14,17
+internal/client/list_integrations_test.go
+  s_3619712acba5d9::t_fb362262a7cfff 78-83
+internal/provider/idempotency_test.go
+  s_3619712acba5d9::t_865811d5f05ad0 575-597
+internal/provider/workspace_airs_test.go
+  s_3619712acba5d9::t_fb362262a7cfff 93-96,180
+  s_3619712acba5d9::t_4a46c529431bb6 227-252
+docs/resources/workspace.md
+  s_3619712acba5d9::t_4a46c529431bb6 89
+docs/guides/prisma-airs.md
+  s_3619712acba5d9::t_4a46c529431bb6 73
+internal/provider/data_source_scope_test.go
+  s_3619712acba5d9::t_a3bcb48e033003 170-244
+internal/provider/guardrail_resource.go
+  s_3619712acba5d9::t_c59e227ab8bfd8 466-471,473-477
+internal/client/auth.go
+  s_3619712acba5d9::t_697f5b4d44878d 38-41,67,73-80,90-98,119-121,146,154-158
+  s_3619712acba5d9::t_865811d5f05ad0 68,99,129-130,159,270-278
+  s_3619712acba5d9::t_66e07cf974c895 279
+docs/resources/guardrail.md
+  s_3619712acba5d9::t_c59e227ab8bfd8 80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "f7279da9121f288595a94f0df95126e7f3afcdc3",
+  "prompts": {},
+  "sessions": {
+    "s_3619712acba5d9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5894fb06-be53-42b9-babc-eab06f78355e",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Rohit Agarwal <rohit@portkey.ai>"
+    }
+  }
+}

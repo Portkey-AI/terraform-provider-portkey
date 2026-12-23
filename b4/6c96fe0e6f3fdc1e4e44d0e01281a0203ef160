@@ -1,0 +1,40 @@
+internal/client/routes.go
+  s_3619712acba5d9::t_67f24df9c171cc 110,129-130,132
+  s_3619712acba5d9::t_a23c04626e3b23 1-109,111-128,131,133-179
+internal/provider/usage_limits_policy_resource.go
+  s_3619712acba5d9::t_51f56abec57089 254,293,374,412
+internal/client/auth_test.go
+  s_3619712acba5d9::t_cae6cceb846fae 194,202
+internal/client/routes_test.go
+  s_3619712acba5d9::t_ae29de216d0229 1-111
+internal/provider/api_key_resource.go
+  s_3619712acba5d9::t_51f56abec57089 854,1044,1466,1658,1687,1725
+internal/provider/config_resource.go
+  s_3619712acba5d9::t_51f56abec57089 188,233,339,349,389
+internal/client/client.go
+  s_3619712acba5d9::t_7163fee2814ae8 203-205,1061-1076
+internal/provider/scope.go
+  s_3619712acba5d9::t_51f56abec57089 1-20
+internal/provider/guardrail_resource.go
+  s_3619712acba5d9::t_51f56abec57089 181,220,297,335
+internal/provider/provider_resource.go
+  s_3619712acba5d9::t_51f56abec57089 172,211,282,316
+internal/provider/rate_limits_policy_resource.go
+  s_3619712acba5d9::t_51f56abec57089 196,235,297,335
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "b46c96fe0e6f3fdc1e4e44d0e01281a0203ef160",
+  "prompts": {},
+  "sessions": {
+    "s_3619712acba5d9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5894fb06-be53-42b9-babc-eab06f78355e",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Rohit Agarwal <rohit@portkey.ai>"
+    }
+  }
+}

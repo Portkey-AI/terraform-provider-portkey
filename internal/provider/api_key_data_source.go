@@ -73,7 +73,8 @@ func (d *apiKeyDataSource) Schema(_ context.Context, _ datasource.SchemaRequest,
 				Computed:    true,
 			},
 			"sub_type": schema.StringAttribute{
-				Description: "Sub-type of API key: 'service' or 'user'.",
+				Description: "Sub-type of API key: 'service' or 'user'. Required with Prisma AIRS authentication. Not used, and cannot be set, with a Portkey API key.",
+				Optional:    true,
 				Computed:    true,
 			},
 			"organisation_id": schema.StringAttribute{
@@ -81,7 +82,8 @@ func (d *apiKeyDataSource) Schema(_ context.Context, _ datasource.SchemaRequest,
 				Computed:    true,
 			},
 			"workspace_id": schema.StringAttribute{
-				Description: "Workspace ID for workspace-level keys.",
+				Description: "Workspace ID for workspace-level keys. Required with Prisma AIRS authentication, where lookups are scoped to a workspace (use the workspace UUID). Not used, and cannot be set, with a Portkey API key.",
+				Optional:    true,
 				Computed:    true,
 			},
 			"user_id": schema.StringAttribute{
@@ -201,7 +203,11 @@ func (d *apiKeyDataSource) Read(ctx context.Context, req datasource.ReadRequest,
 	}
 
 	// Get API key from Portkey
-	apiKey, err := d.client.GetAPIKey(ctx, state.ID.ValueString())
+	if !checkDataSourceScope(d.client, "portkey_api_key", state.WorkspaceID, &state.SubType, true, &resp.Diagnostics) {
+		return
+	}
+	configWorkspaceID, configSubType := state.WorkspaceID, state.SubType
+	apiKey, err := d.client.GetAPIKey(inWorkspaceKey(ctx, state.WorkspaceID.ValueString(), state.SubType.ValueString()), state.ID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Unable to Read Portkey API Key",
@@ -298,6 +304,13 @@ func (d *apiKeyDataSource) Read(ctx context.Context, req datasource.ReadRequest,
 	}
 
 	// Set state
+	// Keep the workspace the user asked about even if the API reports it in another form.
+	if !configWorkspaceID.IsNull() && !configWorkspaceID.IsUnknown() {
+		state.WorkspaceID = configWorkspaceID
+	}
+	if !configSubType.IsNull() && !configSubType.IsUnknown() {
+		state.SubType = configSubType
+	}
 	diags = resp.State.Set(ctx, &state)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {

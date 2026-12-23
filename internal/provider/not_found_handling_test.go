@@ -65,6 +65,22 @@ func readOutcome(t *testing.T, c readCase, client *client.Client) (removed, erro
 	return resp.State.Raw.IsNull(), resp.Diagnostics.HasError()
 }
 
+// airsReadResponses is how Prisma AIRS answers a refresh, and what each must do
+// to state.
+var airsReadResponses = []struct {
+	name        string
+	status      int
+	body        string
+	wantRemoved bool
+}{
+	{"404 AB08 means deleted: state is removed", 404, airsBodyAB08, true},
+	{"404 AB02 is a bad request: state is kept", 404, airsBodyAB02, false},
+	{"403 AB03 is a permission problem: state is kept", 403, airsBodyAB03, false},
+	{"403 gateway AUTHZ_DENIED: state is kept", 403, airsBodyAuthzDenied, false},
+	{"500 that mentions not found: state is kept", 500, `{"message":"upstream route not found"}`, false},
+	{"400 that mentions not found: state is kept", 400, `{"data":{"message":"workspace not found","errorCode":"AB01"}}`, false},
+}
+
 // The migrated resources are the ones that decide, on every refresh, whether a
 // resource still exists. Getting this wrong makes Terraform forget a live
 // resource and plan to recreate it, so each is checked against the exact
@@ -85,21 +101,8 @@ func TestMigratedResources_ReadClassifiesAIRSResponses(t *testing.T) {
 		{"secret_reference", func(c *client.Client) resource.Resource { return &secretReferenceResource{client: c} },
 			map[string]string{"id": "s1", "slug": "s1", "name": "s"}},
 	}
-	responses := []struct {
-		name        string
-		status      int
-		body        string
-		wantRemoved bool
-	}{
-		{"404 AB08 means deleted: state is removed", 404, airsBodyAB08, true},
-		{"404 AB02 is a bad request: state is kept", 404, airsBodyAB02, false},
-		{"403 AB03 is a permission problem: state is kept", 403, airsBodyAB03, false},
-		{"403 gateway AUTHZ_DENIED: state is kept", 403, airsBodyAuthzDenied, false},
-		{"500 that mentions not found: state is kept", 500, `{"message":"upstream route not found"}`, false},
-		{"400 that mentions not found: state is kept", 400, `{"data":{"message":"workspace not found","errorCode":"AB01"}}`, false},
-	}
 	for _, res := range resources {
-		for _, rsp := range responses {
+		for _, rsp := range airsReadResponses {
 			t.Run(res.name+"/"+rsp.name, func(t *testing.T) {
 				removed, errored := readOutcome(t, res, clientAnswering(t, true, rsp.status, rsp.body))
 				if removed != rsp.wantRemoved {
@@ -251,5 +254,35 @@ func TestIntegrationWorkspaceAccess_ReadClassifiesAWorkspaceLookupFailure(t *tes
 				t.Errorf("removed=%v errored=%v, want removed=%v", removed, errored, tc.wantRemoved)
 			}
 		})
+	}
+}
+
+// config, guardrail and both policy resources used to fail a refresh outright
+// when the object had been deleted elsewhere. They now drop it from state, but
+// only on a genuine "deleted" answer.
+func TestWorkspaceScopedResources_ReadClassifiesAIRSResponses(t *testing.T) {
+	ws := testWorkspaceID
+	resources := []readCase{
+		{"config", func(c *client.Client) resource.Resource { return &configResource{client: c} },
+			map[string]string{"id": "i", "slug": "pc-x", "workspace_id": ws, "name": "n"}},
+		{"workspace guardrail", func(c *client.Client) resource.Resource { return &guardrailResource{client: c} },
+			map[string]string{"id": "i", "slug": "pg-x", "workspace_id": ws, "name": "n"}},
+		{"usage limits policy", func(c *client.Client) resource.Resource { return &usageLimitsPolicyResource{client: c} },
+			map[string]string{"id": "p1", "workspace_id": ws}},
+		{"rate limits policy", func(c *client.Client) resource.Resource { return &rateLimitsPolicyResource{client: c} },
+			map[string]string{"id": "p1", "workspace_id": ws}},
+	}
+	for _, res := range resources {
+		for _, rsp := range airsReadResponses {
+			t.Run(res.name+"/"+rsp.name, func(t *testing.T) {
+				removed, errored := readOutcome(t, res, clientAnswering(t, true, rsp.status, rsp.body))
+				if removed != rsp.wantRemoved {
+					t.Errorf("removed from state = %v, want %v", removed, rsp.wantRemoved)
+				}
+				if errored == rsp.wantRemoved {
+					t.Errorf("returned an error = %v, want %v", errored, !rsp.wantRemoved)
+				}
+			})
+		}
 	}
 }

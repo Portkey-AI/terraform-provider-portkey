@@ -229,3 +229,5 @@ terraform import portkey_integration.example <integration-slug>
 # A workspace-level integration needs the workspace UUID first
 terraform import portkey_integration.example <workspace-id>:<integration-slug>
 ```
+
+After importing, add `lifecycle { ignore_changes = [ai_provider_id] }`: the API reports the provider as a UUID where the configuration uses its name, which would otherwise force a replacement. The secret `key` is never returned, so the first plan also shows it being set (an in-place update).

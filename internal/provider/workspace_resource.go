@@ -25,6 +25,7 @@ var (
 	_ resource.Resource                = &workspaceResource{}
 	_ resource.ResourceWithConfigure   = &workspaceResource{}
 	_ resource.ResourceWithImportState = &workspaceResource{}
+	_ resource.ResourceWithModifyPlan  = &workspaceResource{}
 )
 
 // NewWorkspaceResource is a helper function to simplify the provider implementation.
@@ -159,7 +160,7 @@ func (r *workspaceResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				ElementType: types.StringType,
 			},
 			"force_delete": schema.BoolAttribute{
-				Description: "If true, automatically deletes all dependent resources (prompts, prompt partials, configs, guardrails, virtual keys) before deleting the workspace — including resources created outside Terraform. This is a Terraform-only convenience flag; the Portkey API does not support cascade deletion natively. Default: false, so a workspace holding dependents fails to delete with 409 AB07 rather than silently destroying resources Terraform does not manage.",
+				Description: "If true, automatically deletes all dependent resources (prompts, prompt partials, configs, guardrails, virtual keys) before deleting the workspace — including resources created outside Terraform. This is a Terraform-only convenience flag; the Portkey API does not support cascade deletion natively. Default: false, so a workspace holding dependents fails to delete with 409 AB07 rather than silently destroying resources Terraform does not manage. Ignored with Prisma AIRS authentication, where destroying a workspace only removes it from state.",
 				Optional:    true,
 				Computed:    true,
 				Default:     booldefault.StaticBool(false),
@@ -206,6 +207,21 @@ func (r *workspaceResource) Create(ctx context.Context, req resource.CreateReque
 	diags := req.Plan.Get(ctx, &plan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if r.client.Mode == client.ModeAIRS {
+		// Workspace lifecycle belongs to Strata Cloud Manager (the API answers
+		// 403 "Workspaces are managed in Strata Cloud Manager"), so fail with
+		// the workflow that does work rather than the raw rejection.
+		resp.Diagnostics.AddError(
+			"Workspaces are created in Strata Cloud Manager",
+			"Prisma AIRS does not allow creating workspaces through the API. Create the workspace "+
+				"\""+plan.Name.ValueString()+"\" in Strata Cloud Manager, then bring it under Terraform with:\n\n"+
+				"  terraform import portkey_workspace.<name> <workspace-id>\n\n"+
+				"Once imported, its defaults, limits and security settings can be managed here. Its name and\n"+
+				"description stay managed in Strata Cloud Manager, so set them in the configuration to match.",
+		)
 		return
 	}
 
@@ -382,13 +398,17 @@ func (r *workspaceResource) Read(ctx context.Context, req resource.ReadRequest, 
 		// trigger icon management on the next Read cycle.
 	}
 
-	// Only set description if it's not empty - preserve null vs empty distinction
+	// The API reports an empty description for a workspace that has none, so
+	// null and "" in state are kept as they were (that is the user's own
+	// distinction). A non-empty description in state, though, is no longer true
+	// once the API says it is empty: it was cleared outside Terraform. Keeping
+	// the old value would hide that and, on Prisma AIRS, leave a plan that
+	// cannot be made to match.
 	if workspace.Description != "" {
 		state.Description = types.StringValue(workspace.Description)
-	} else if state.Description.IsUnknown() {
+	} else if state.Description.IsUnknown() || state.Description.ValueString() != "" {
 		state.Description = types.StringNull()
 	}
-	// Keep state.Description as-is if it was null and API returns empty
 
 	// Handle usage_limits from API
 	ulList, ulDiags := workspaceUsageLimitsToTerraformList(workspace.UsageLimits)
@@ -675,6 +695,21 @@ func (r *workspaceResource) Delete(ctx context.Context, req resource.DeleteReque
 		return
 	}
 
+	if r.client.Mode == client.ModeAIRS {
+		// The API refuses workspace deletion on Prisma AIRS. Forget the
+		// workspace rather than fail, so `terraform destroy` still completes;
+		// it is deliberately not cascaded to dependents.
+		detail := "Prisma AIRS workspaces are deleted in Strata Cloud Manager. \"" + state.Name.ValueString() +
+			"\" was removed from Terraform state but still exists."
+		if state.ForceDelete.ValueBool() {
+			detail += " force_delete was ignored: nothing inside the workspace was deleted, so its configs, guardrails, " +
+				"providers, API keys and other resources still exist. Any of them that are in your configuration are " +
+				"destroyed through their own entries; the rest remain until you remove them in Strata Cloud Manager."
+		}
+		resp.Diagnostics.AddWarning("Workspace removed from Terraform state only", detail)
+		return
+	}
+
 	// If force_delete is true, remove all blocking resources first.
 	if state.ForceDelete.ValueBool() {
 		tflog.Debug(ctx, "force_delete is true; removing dependent resources before workspace deletion", map[string]interface{}{
@@ -713,4 +748,57 @@ func (r *workspaceResource) ImportState(ctx context.Context, req resource.Import
 	// default (defaults apply at plan time, not import or destroy). Seed it
 	// explicitly so an imported workspace behaves like a created one.
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("force_delete"), false)...)
+}
+
+// ModifyPlan rejects name and description changes on Prisma AIRS. Those fields
+// belong to Strata Cloud Manager: the API accepts the update with a 200 but
+// ignores it, so without this Terraform would report success and then fail with
+// an inconsistent result or show the same diff on every plan. The icon is not
+// blocked: AIRS honours it.
+//
+// Removing description from the configuration is a change too (the planned null
+// differs from the stored value), and null and "" are treated as the same.
+func (r *workspaceResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if r.client == nil || r.client.Mode != client.ModeAIRS || req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
+		return // not AIRS, or creating or destroying
+	}
+	var plan, state workspaceResourceModel
+	if resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...); resp.Diagnostics.HasError() {
+		return
+	}
+	if resp.Diagnostics.Append(req.State.Get(ctx, &state)...); resp.Diagnostics.HasError() {
+		return
+	}
+	// An imported workspace that already has an icon reports a name carrying the
+	// emoji prefix, and state keeps that name until icon management is opted in
+	// to. Opting in (configuring the icon) is not a rename, so compare the names
+	// without the icon the plan now declares. Only then: once the icon is in
+	// state, Read has already stripped the prefix, and stripping again would
+	// mistake an emoji that is part of the real name for one.
+	stateName := state.Name
+	if state.Icon.IsNull() && !plan.Icon.IsNull() && !plan.Icon.IsUnknown() && plan.Icon.ValueString() != "" {
+		stateName = types.StringValue(stripIconPrefix(state.Name.ValueString(), plan.Icon.ValueString()))
+	}
+	for _, f := range []struct {
+		attr        string
+		plan, state types.String
+	}{
+		{"name", plan.Name, stateName},
+		{"description", plan.Description, state.Description},
+	} {
+		if f.plan.IsUnknown() || f.plan.ValueString() == f.state.ValueString() {
+			continue // not known yet, or unchanged (null and "" are the same)
+		}
+		detail := "Prisma AIRS ignores " + f.attr + " changes made through the API. Change it in Strata Cloud Manager, " +
+			"then update your configuration to match."
+		if f.plan.IsNull() || f.plan.ValueString() == "" {
+			detail = "The configuration has no " + f.attr + ", but the workspace has \"" + f.state.ValueString() + "\" and Prisma AIRS will not clear it through the API. " +
+				"Set " + f.attr + " = \"" + f.state.ValueString() + "\" to match, or change it in Strata Cloud Manager first."
+		}
+		resp.Diagnostics.AddAttributeError(
+			path.Root(f.attr),
+			"Workspace "+f.attr+" is managed in Strata Cloud Manager",
+			detail,
+		)
+	}
 }

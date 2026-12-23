@@ -34,8 +34,9 @@ const (
 	// request started just before expiry doesn't carry a dead token.
 	tokenRefreshMargin  = 60 * time.Second
 	tokenRequestTimeout = 30 * time.Second
-	// tokenFailureMemory is how long, after a token exchange has failed, that
-	// callers waiting for it are failed immediately instead of each repeating it.
+	// tokenFailureMemory is how long, after a token request has failed for good,
+	// that other callers are failed immediately instead of each running their
+	// own full retry budget (see serviceAccountAuth.failErr).
 	tokenFailureMemory = 10 * time.Second
 )
 
@@ -60,6 +61,10 @@ type serviceAccountAuth struct {
 	clientID, clientSecret, tsgID, tokenURL string
 	httpClient                              *http.Client
 	now                                     func() time.Time
+	retryMax                                int
+	retryWait                               time.Duration // first backoff; doubles per attempt, capped at defaultRetryWaitMax
+	failureMemory                           time.Duration
+	sleep                                   func(ctx context.Context, d time.Duration) error // replaced in tests
 
 	// sem has capacity one and is held while the token is read or replaced. A
 	// channel rather than a mutex so a caller that is cancelled while queued
@@ -68,16 +73,21 @@ type serviceAccountAuth struct {
 	token     string
 	refreshAt time.Time // when to fetch a replacement: shortly before the token expires
 
-	// failErr is the error of the last exchange that failed, until failUntil.
-	// Callers queued behind a failing exchange would otherwise each run their
-	// own: with a hanging endpoint that is a full timeout per caller, one after
-	// another. They fail at once with the shared error instead.
-	failErr       error
-	failUntil     time.Time
-	failureMemory time.Duration
+	// failErr is the error of the last token request that failed after using
+	// its whole retry budget, until failUntil. Callers queued behind the lock
+	// would otherwise each start their own budget one after another: with a
+	// hanging endpoint that is minutes per caller, and hours across a large
+	// apply.
+	failErr   error
+	failUntil time.Time
 }
 
-func newServiceAccountAuth(clientID, clientSecret, tsgID, tokenURL string) *serviceAccountAuth {
+func newServiceAccountAuth(clientID, clientSecret, tsgID, tokenURL string, retryMax int) *serviceAccountAuth {
+	if retryMax < 0 {
+		// A negative budget would skip the attempt loop altogether and hand back
+		// an empty token with no error.
+		retryMax = 0
+	}
 	return &serviceAccountAuth{
 		clientID:     clientID,
 		clientSecret: clientSecret,
@@ -91,8 +101,11 @@ func newServiceAccountAuth(clientID, clientSecret, tsgID, tokenURL string) *serv
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 		now:           time.Now,
-		sem:           make(chan struct{}, 1),
+		retryMax:      retryMax,
+		retryWait:     defaultRetryWaitMin,
 		failureMemory: tokenFailureMemory,
+		sleep:         sleepContext,
+		sem:           make(chan struct{}, 1),
 	}
 }
 
@@ -121,23 +134,43 @@ func (a *serviceAccountAuth) accessToken(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("%w (the token request failed moments ago; not retrying yet)", a.failErr)
 	}
 
-	token, refreshAt, err := a.exchange(ctx)
-	if err != nil {
-		// A caller's own cancellation says nothing about the endpoint, so it is
-		// not remembered; anything else is.
-		if ctx.Err() == nil && a.failureMemory > 0 {
-			a.failErr = err
-			a.failUntil = a.now().Add(a.failureMemory)
+	// Transient failures are retried like any other API call, since every
+	// operation depends on this one request. Rejected credentials (4xx) are not.
+	var lastErr error
+	wait := a.retryWait
+	for attempt := 0; attempt <= a.retryMax; attempt++ {
+		if attempt > 0 {
+			if err := a.sleep(ctx, wait); err != nil {
+				return "", fmt.Errorf("%w (last token error: %v)", err, lastErr)
+			}
+			if wait *= 2; wait > defaultRetryWaitMax {
+				wait = defaultRetryWaitMax
+			}
 		}
-		return "", err
+		token, refreshAt, retryable, err := a.requestToken(ctx)
+		if err == nil {
+			a.token = token
+			a.refreshAt = refreshAt
+			a.failErr = nil
+			return a.token, nil
+		}
+		lastErr = err
+		if !retryable {
+			break
+		}
 	}
-	a.token, a.refreshAt, a.failErr = token, refreshAt, nil
-	return a.token, nil
+	// A caller's own cancellation says nothing about the endpoint, so it is not
+	// remembered; anything else is.
+	if ctx.Err() == nil && a.failureMemory > 0 {
+		a.failErr = lastErr
+		a.failUntil = a.now().Add(a.failureMemory)
+	}
+	return "", lastErr
 }
 
-// exchange makes one token request and returns the token with the time it
-// should be replaced.
-func (a *serviceAccountAuth) exchange(ctx context.Context) (string, time.Time, error) {
+// requestToken makes one token request. retryable reports whether a failure
+// is worth repeating.
+func (a *serviceAccountAuth) requestToken(ctx context.Context) (token string, refreshAt time.Time, retryable bool, err error) {
 	form := url.Values{}
 	form.Set("grant_type", "client_credentials")
 	form.Set("scope", "tsg_id:"+a.tsgID)
@@ -149,7 +182,7 @@ func (a *serviceAccountAuth) exchange(ctx context.Context) (string, time.Time, e
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.tokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
-		return "", time.Time{}, fmt.Errorf("error creating token request: %w", err)
+		return "", time.Time{}, false, fmt.Errorf("error creating token request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	// RFC 6749 section 2.3.1: each credential is form-encoded before it is placed
@@ -160,17 +193,27 @@ func (a *serviceAccountAuth) exchange(ctx context.Context) (string, time.Time, e
 
 	resp, err := a.httpClient.Do(req)
 	if err != nil {
-		return "", time.Time{}, fmt.Errorf("error requesting access token: %w", err)
+		return "", time.Time{}, ctx.Err() == nil, fmt.Errorf("error requesting access token: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		return "", time.Time{}, fmt.Errorf("error reading token response: %w", err)
+		// The status line already arrived, and it decides whether repeating can
+		// help: a body cut short on a 401 is still a rejected credential, and a
+		// 501 is still unsupported. Only a 200 whose body broke off (or a status
+		// that is itself transient) is worth another attempt.
+		if resp.StatusCode != http.StatusOK {
+			return "", time.Time{}, tokenStatusIsTransient(resp.StatusCode), &AuthError{
+				StatusCode: resp.StatusCode,
+				Body:       "(the response body could not be read: " + err.Error() + ")",
+			}
+		}
+		return "", time.Time{}, true, fmt.Errorf("error reading token response: %w", err)
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return "", time.Time{}, &AuthError{StatusCode: resp.StatusCode, Body: describeTokenError(body)}
+		return "", time.Time{}, tokenStatusIsTransient(resp.StatusCode), &AuthError{StatusCode: resp.StatusCode, Body: describeTokenError(body)}
 	}
 
 	var tr struct {
@@ -180,10 +223,10 @@ func (a *serviceAccountAuth) exchange(ctx context.Context) (string, time.Time, e
 	if err := json.Unmarshal(body, &tr); err != nil {
 		// A 200 that isn't JSON usually means auth_url points at something
 		// other than the token endpoint (a login page, a proxy).
-		return "", time.Time{}, fmt.Errorf("token response from %s was not valid JSON (is auth_url the token endpoint?): %w", a.tokenURL, err)
+		return "", time.Time{}, false, fmt.Errorf("token response from %s was not valid JSON (is auth_url the token endpoint?): %w", a.tokenURL, err)
 	}
 	if tr.AccessToken == "" {
-		return "", time.Time{}, fmt.Errorf("token response did not contain an access_token")
+		return "", time.Time{}, false, fmt.Errorf("token response did not contain an access_token")
 	}
 	if tr.ExpiresIn <= 0 {
 		tr.ExpiresIn = 900 // documented lifetime is 15 minutes
@@ -191,12 +234,13 @@ func (a *serviceAccountAuth) exchange(ctx context.Context) (string, time.Time, e
 
 	lifetime := time.Duration(tr.ExpiresIn) * time.Second
 	// Refresh shortly before expiry, but never so early that a short-lived
-	// token would be refetched on every request.
+	// token would be refetched on every request. The clock starts when the
+	// request was sent, not when the response arrived.
 	margin := tokenRefreshMargin
 	if margin > lifetime/2 {
 		margin = lifetime / 2
 	}
-	return tr.AccessToken, sentAt.Add(lifetime - margin), nil
+	return tr.AccessToken, sentAt.Add(lifetime - margin), false, nil
 }
 
 // maxTokenErrorBytes bounds how much of an unexpected token response is shown.
@@ -253,4 +297,23 @@ func (c *Client) VerifyAuth(ctx context.Context) error {
 		return err
 	}
 	return nil
+}
+
+// sleepContext waits for d, or returns the context's error if it ends first.
+func sleepContext(ctx context.Context, d time.Duration) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(d):
+		return nil
+	}
+}
+
+// tokenStatusIsTransient reports whether a failed token request is worth
+// repeating: throttling and server-side failures are. 501 and 505 say the
+// request itself is unsupported, which repeating will not change, and every
+// other 4xx is a decision about the credentials.
+func tokenStatusIsTransient(status int) bool {
+	return status == http.StatusTooManyRequests ||
+		(status >= 500 && status != http.StatusNotImplemented && status != http.StatusHTTPVersionNotSupported)
 }

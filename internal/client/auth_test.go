@@ -48,7 +48,7 @@ func newTokenServer(t *testing.T, expiresIn, status int) *tokenServer {
 
 func TestServiceAccountAuth_RequestShape(t *testing.T) {
 	ts := newTokenServer(t, 900, http.StatusOK)
-	a := newServiceAccountAuth("sa@123.iam.panserviceaccount.com", "s3cret", "123", ts.URL)
+	a := newServiceAccountAuth("sa@123.iam.panserviceaccount.com", "s3cret", "123", ts.URL, 0)
 
 	req, _ := http.NewRequest(http.MethodGet, "http://example.invalid", nil)
 	if err := a.apply(context.Background(), req); err != nil {
@@ -76,7 +76,7 @@ func TestServiceAccountAuth_RequestShape(t *testing.T) {
 
 func TestServiceAccountAuth_CachesAndRefreshes(t *testing.T) {
 	ts := newTokenServer(t, 900, http.StatusOK)
-	a := newServiceAccountAuth("id", "secret", "1", ts.URL)
+	a := newServiceAccountAuth("id", "secret", "1", ts.URL, 0)
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	a.now = func() time.Time { return now }
 
@@ -102,7 +102,7 @@ func TestServiceAccountAuth_CachesAndRefreshes(t *testing.T) {
 
 func TestServiceAccountAuth_ConcurrentCallsShareOneToken(t *testing.T) {
 	ts := newTokenServer(t, 900, http.StatusOK)
-	a := newServiceAccountAuth("id", "secret", "1", ts.URL)
+	a := newServiceAccountAuth("id", "secret", "1", ts.URL, 0)
 
 	type result struct {
 		auth string
@@ -129,7 +129,7 @@ func TestServiceAccountAuth_ConcurrentCallsShareOneToken(t *testing.T) {
 
 func TestServiceAccountAuth_RejectedCredentialsAreAuthError(t *testing.T) {
 	ts := newTokenServer(t, 900, http.StatusBadRequest)
-	a := newServiceAccountAuth("id", "secret", "1", ts.URL)
+	a := newServiceAccountAuth("id", "secret", "1", ts.URL, 0)
 
 	req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
 	err := a.apply(context.Background(), req)
@@ -248,7 +248,7 @@ func TestServiceAccountAuth_UsesServerLifetime(t *testing.T) {
 	// A non-default lifetime, so ignoring expires_in (or hard-coding 15
 	// minutes) is caught. 300s with the 60s margin means a refresh at 240s.
 	ts := newTokenServer(t, 300, http.StatusOK)
-	a := newServiceAccountAuth("id", "secret", "1", ts.URL)
+	a := newServiceAccountAuth("id", "secret", "1", ts.URL, 0)
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	a.now = func() time.Time { return now }
 	get := func() {
@@ -275,7 +275,7 @@ func TestServiceAccountAuth_ShortLivedTokensAreNotRefetchedEveryCall(t *testing.
 	// With a 100s lifetime a fixed 60s margin would leave a 40s cache window;
 	// the margin is capped at half the lifetime so there is a 50s window.
 	ts := newTokenServer(t, 100, http.StatusOK)
-	a := newServiceAccountAuth("id", "secret", "1", ts.URL)
+	a := newServiceAccountAuth("id", "secret", "1", ts.URL, 0)
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	a.now = func() time.Time { return now }
 	get := func() {
@@ -297,7 +297,7 @@ func TestServiceAccountAuth_ShortLivedTokensAreNotRefetchedEveryCall(t *testing.
 
 	// A tiny lifetime must not refetch on every call within its life either.
 	tiny := newTokenServer(t, 20, http.StatusOK)
-	b := newServiceAccountAuth("id", "secret", "1", tiny.URL)
+	b := newServiceAccountAuth("id", "secret", "1", tiny.URL, 0)
 	b.now = func() time.Time { return now }
 	for i := 0; i < 3; i++ {
 		req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
@@ -315,7 +315,7 @@ func TestServiceAccountAuth_MissingExpiresInFallsBackToFifteenMinutes(t *testing
 		_, _ = w.Write([]byte(`{"access_token":"t"}`))
 	}))
 	defer srv.Close()
-	a := newServiceAccountAuth("id", "secret", "1", srv.URL)
+	a := newServiceAccountAuth("id", "secret", "1", srv.URL, 0)
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	a.now = func() time.Time { return now }
 	get := func() {
@@ -335,8 +335,6 @@ func TestServiceAccountAuth_MissingExpiresInFallsBackToFifteenMinutes(t *testing
 	}
 }
 
-func fastRetries(a *serviceAccountAuth) *serviceAccountAuth { return a }
-
 func TestServiceAccountAuth_TokenErrorBodies(t *testing.T) {
 	cases := []struct {
 		name, body, want string
@@ -353,7 +351,7 @@ func TestServiceAccountAuth_TokenErrorBodies(t *testing.T) {
 				_, _ = w.Write([]byte(tc.body))
 			}))
 			defer srv.Close()
-			a := fastRetries(newServiceAccountAuth("id", "secret", "1", srv.URL))
+			a := fastRetries(newServiceAccountAuth("id", "secret", "1", srv.URL, 0))
 			req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
 			err := a.apply(context.Background(), req)
 			var authErr *AuthError
@@ -382,7 +380,7 @@ func TestServiceAccountAuth_SuccessResponsesThatAreNotTokens(t *testing.T) {
 				_, _ = w.Write([]byte(tc.body))
 			}))
 			defer srv.Close()
-			a := newServiceAccountAuth("id", "secret", "1", srv.URL)
+			a := newServiceAccountAuth("id", "secret", "1", srv.URL, 0)
 			req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
 			err := a.apply(context.Background(), req)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
@@ -488,7 +486,7 @@ func TestServiceAccountAuth_DoesNotFollowRedirectsWithTheClientSecret(t *testing
 	}))
 	defer redirector.Close()
 
-	a := newServiceAccountAuth("id", "secret", "1", redirector.URL)
+	a := newServiceAccountAuth("id", "secret", "1", redirector.URL, 0)
 	req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
 	err := a.apply(context.Background(), req)
 
@@ -516,7 +514,7 @@ func TestServiceAccountAuth_LifetimeCountsFromWhenTheRequestWasSent(t *testing.T
 	}))
 	defer srv.Close()
 
-	a := newServiceAccountAuth("id", "secret", "1", srv.URL)
+	a := newServiceAccountAuth("id", "secret", "1", srv.URL, 0)
 	a.now = clock.now
 	get := func() {
 		req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
@@ -676,7 +674,7 @@ func TestServiceAccountAuth_BasicCredentialsSurviveReservedCharacters(t *testing
 	}
 	for _, tc := range cases {
 		ts := newTokenServer(t, 900, http.StatusOK)
-		a := newServiceAccountAuth(tc.id, tc.secret, "1", ts.URL)
+		a := newServiceAccountAuth(tc.id, tc.secret, "1", ts.URL, 0)
 		req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
 		if err := a.apply(context.Background(), req); err != nil {
 			t.Fatalf("%q: %v", tc.secret, err)
@@ -712,7 +710,7 @@ func statusTokenServer(t *testing.T, failures, status int) (*httptest.Server, *a
 // endpoint that is a full timeout per caller.
 func TestServiceAccountAuth_WaitingCallersShareAFailedExchange(t *testing.T) {
 	srv, calls := statusTokenServer(t, 1000, http.StatusServiceUnavailable)
-	a := newServiceAccountAuth("id", "secret", "1", srv.URL)
+	a := newServiceAccountAuth("id", "secret", "1", srv.URL, 0)
 
 	const callers = 12
 	errs := make(chan error, callers)
@@ -748,7 +746,7 @@ func TestServiceAccountAuth_AQueuedCallerLeavesWhenItsContextIsCancelled(t *test
 	}))
 	defer srv.Close()
 	defer close(release)
-	a := newServiceAccountAuth("id", "secret", "1", srv.URL)
+	a := newServiceAccountAuth("id", "secret", "1", srv.URL, 0)
 
 	first := make(chan error, 1)
 	go func() {
@@ -777,7 +775,7 @@ func TestServiceAccountAuth_AQueuedCallerLeavesWhenItsContextIsCancelled(t *test
 
 func TestServiceAccountAuth_AFailureIsForgottenAfterTheWindowAndOnSuccess(t *testing.T) {
 	srv, calls := statusTokenServer(t, 1, http.StatusServiceUnavailable) // fails once, then recovers
-	a := newServiceAccountAuth("id", "secret", "1", srv.URL)
+	a := newServiceAccountAuth("id", "secret", "1", srv.URL, 0)
 	clock := newFakeClock()
 	a.now = clock.now
 	apply := func() error {
@@ -815,7 +813,7 @@ func TestServiceAccountAuth_ACancelledCallerIsNotRememberedAsAnEndpointFailure(t
 	}))
 	defer srv.Close()
 	defer close(release)
-	a := newServiceAccountAuth("id", "secret", "1", srv.URL)
+	a := newServiceAccountAuth("id", "secret", "1", srv.URL, 0)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
@@ -831,5 +829,423 @@ func TestServiceAccountAuth_ACancelledCallerIsNotRememberedAsAnEndpointFailure(t
 	req2, _ := http.NewRequest(http.MethodGet, "http://x", nil)
 	if err := a.apply(context.Background(), req2); err != nil {
 		t.Errorf("someone else's cancellation says nothing about the endpoint: %v", err)
+	}
+}
+
+// flakyTokenServer answers the first n requests with status, then succeeds.
+func flakyTokenServer(t *testing.T, failures, status int) (*httptest.Server, *atomic.Int32) {
+	t.Helper()
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if int(calls.Add(1)) <= failures {
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(`{"error":"temporarily_unavailable"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"access_token":"ok","expires_in":900}`))
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &calls
+}
+
+func fastRetries(a *serviceAccountAuth) *serviceAccountAuth {
+	a.retryWait = time.Millisecond
+	return a
+}
+
+func TestServiceAccountAuth_RetriesTransientFailures(t *testing.T) {
+	for _, status := range []int{http.StatusServiceUnavailable, http.StatusBadGateway, http.StatusTooManyRequests} {
+		srv, calls := flakyTokenServer(t, 2, status)
+		a := fastRetries(newServiceAccountAuth("id", "secret", "1", srv.URL, 4))
+
+		req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+		if err := a.apply(context.Background(), req); err != nil {
+			t.Fatalf("status %d: token fetch should recover, got %v", status, err)
+		}
+		if calls.Load() != 3 {
+			t.Errorf("status %d: want 3 attempts, got %d", status, calls.Load())
+		}
+	}
+}
+
+func TestServiceAccountAuth_GivesUpAfterRetryBudget(t *testing.T) {
+	srv, calls := flakyTokenServer(t, 100, http.StatusServiceUnavailable)
+	a := fastRetries(newServiceAccountAuth("id", "secret", "1", srv.URL, 2))
+
+	req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+	err := a.apply(context.Background(), req)
+
+	var authErr *AuthError
+	if !errors.As(err, &authErr) || authErr.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("want the final 503 as an AuthError, got %v", err)
+	}
+	if calls.Load() != 3 {
+		t.Errorf("retryMax=2 means 3 attempts, got %d", calls.Load())
+	}
+}
+
+func TestServiceAccountAuth_DoesNotRetryRejectedCredentials(t *testing.T) {
+	for _, status := range []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden} {
+		srv, calls := flakyTokenServer(t, 100, status)
+		a := fastRetries(newServiceAccountAuth("id", "secret", "1", srv.URL, 4))
+
+		req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+		if err := a.apply(context.Background(), req); err == nil {
+			t.Fatalf("status %d: expected an error", status)
+		}
+		if calls.Load() != 1 {
+			t.Errorf("status %d: bad credentials must fail immediately, got %d attempts", status, calls.Load())
+		}
+	}
+}
+
+func TestServiceAccountAuth_ZeroRetriesMeansOneAttempt(t *testing.T) {
+	srv, calls := flakyTokenServer(t, 1, http.StatusServiceUnavailable)
+	a := fastRetries(newServiceAccountAuth("id", "secret", "1", srv.URL, 0))
+
+	req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+	if err := a.apply(context.Background(), req); err == nil || calls.Load() != 1 {
+		t.Errorf("max_retries = 0 must not retry: err=%v attempts=%d", err, calls.Load())
+	}
+}
+
+func TestServiceAccountAuth_CancelledContextStopsRetrying(t *testing.T) {
+	srv, calls := flakyTokenServer(t, 100, http.StatusServiceUnavailable)
+	a := newServiceAccountAuth("id", "secret", "1", srv.URL, 10)
+	a.retryWait = time.Minute // would hang the test if the context were ignored
+
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		for calls.Load() == 0 {
+			time.Sleep(time.Millisecond)
+		}
+		cancel()
+	}()
+	req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+	start := time.Now()
+	err := a.apply(ctx, req)
+
+	if !errors.Is(err, context.Canceled) || time.Since(start) > 5*time.Second {
+		t.Errorf("want a prompt context.Canceled, got %v after %s", err, time.Since(start))
+	}
+}
+
+func TestServiceAccountAuth_RetryClassification(t *testing.T) {
+	retried := []int{429, 500, 502, 503, 504}
+	notRetried := []int{400, 401, 403, 404, 422, 501, 505}
+	attempts := func(status int) int32 {
+		srv, calls := flakyTokenServer(t, 100, status)
+		a := fastRetries(newServiceAccountAuth("id", "secret", "1", srv.URL, 2))
+		req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+		_ = a.apply(context.Background(), req)
+		return calls.Load()
+	}
+	for _, status := range retried {
+		if n := attempts(status); n != 3 {
+			t.Errorf("status %d: %d attempts, want 3 (retried)", status, n)
+		}
+	}
+	for _, status := range notRetried {
+		if n := attempts(status); n != 1 {
+			t.Errorf("status %d: %d attempts, want 1 (not retried)", status, n)
+		}
+	}
+}
+
+// countingFailingTransport fails every request at the network level.
+type countingFailingTransport struct{ calls atomic.Int32 }
+
+func (c *countingFailingTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	c.calls.Add(1)
+	return nil, errors.New("connection refused")
+}
+
+func TestServiceAccountAuth_NetworkErrorsAreRetriedUnlessTheContextIsDone(t *testing.T) {
+	newAuth := func() (*serviceAccountAuth, *countingFailingTransport) {
+		tr := &countingFailingTransport{}
+		a := fastRetries(newServiceAccountAuth("id", "secret", "1", "https://auth.invalid/token", 2))
+		a.httpClient = &http.Client{Transport: tr}
+		return a, tr
+	}
+	req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+
+	a, tr := newAuth()
+	if err := a.apply(context.Background(), req); err == nil || tr.calls.Load() != 3 {
+		t.Errorf("a network failure should use the whole budget: %d attempts, err=%v", tr.calls.Load(), err)
+	}
+
+	a, tr = newAuth()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := a.apply(ctx, req); err == nil || tr.calls.Load() != 1 {
+		t.Errorf("with a cancelled context there is nothing to retry: %d attempts, err=%v", tr.calls.Load(), err)
+	}
+}
+
+func TestServiceAccountAuth_NegativeBudgetStillMakesAnAttemptAndNeverReturnsAnEmptyToken(t *testing.T) {
+	srv, calls := flakyTokenServer(t, 0, 0)
+	a := newServiceAccountAuth("id", "secret", "1", srv.URL, -5)
+	req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+	if err := a.apply(context.Background(), req); err != nil {
+		t.Fatalf("a negative budget must behave like zero retries: %v", err)
+	}
+	if got := req.Header.Get("Authorization"); got != "Bearer ok" || calls.Load() != 1 {
+		t.Errorf("Authorization = %q after %d attempts, want a real token after 1", got, calls.Load())
+	}
+
+	failing, _ := flakyTokenServer(t, 100, http.StatusServiceUnavailable)
+	b := newServiceAccountAuth("id", "secret", "1", failing.URL, -1)
+	req2, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+	if err := b.apply(context.Background(), req2); err == nil {
+		t.Error("a failing endpoint must be an error, not an empty bearer token")
+	}
+	if got := req2.Header.Get("Authorization"); got != "" {
+		t.Errorf("no Authorization header may be set on failure, got %q", got)
+	}
+}
+
+// The retry budget configured on the client (max_retries) must reach the token
+// request, including the "no retries" and "invalid" values.
+func TestNewClientWithConfig_PassesMaxRetriesToTheTokenRequest(t *testing.T) {
+	attemptsFor := func(maxRetries *int, failures int) (int32, error) {
+		srv, calls := flakyTokenServer(t, failures, http.StatusServiceUnavailable)
+		c, err := NewClientWithConfig(ClientConfig{BaseURL: "https://x", ClientID: "a", ClientSecret: "b", TSGID: "1", AuthURL: srv.URL, MaxRetries: maxRetries})
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.auth.(*serviceAccountAuth).retryWait = 1
+		err = c.VerifyAuth(context.Background())
+		return calls.Load(), err
+	}
+	one, zero, negative := 1, 0, -3
+
+	if n, err := attemptsFor(&one, 100); n != 2 || err == nil {
+		t.Errorf("max_retries=1: %d attempts err=%v, want 2 and an error", n, err)
+	}
+	if n, err := attemptsFor(&zero, 100); n != 1 || err == nil {
+		t.Errorf("max_retries=0: %d attempts err=%v, want 1 and an error", n, err)
+	}
+	if n, err := attemptsFor(&negative, 100); n != 1 || err == nil {
+		t.Errorf("negative max_retries: %d attempts err=%v, want 1 and an error", n, err)
+	}
+	if n, err := attemptsFor(&one, 1); n != 2 || err != nil {
+		t.Errorf("max_retries=1 with one transient failure: %d attempts err=%v, want recovery on attempt 2", n, err)
+	}
+	if n, err := attemptsFor(nil, 3); n != 4 || err != nil {
+		t.Errorf("default budget with three transient failures: %d attempts err=%v, want recovery on attempt 4", n, err)
+	}
+}
+
+// With a failing token endpoint, callers queued behind the lock must not each
+// start their own retry budget one after another: a hanging endpoint would
+// otherwise cost minutes per caller, and hours across a large apply.
+func TestServiceAccountAuth_QueuedCallersShareOneFailedRetryBudget(t *testing.T) {
+	srv, calls := flakyTokenServer(t, 1000, http.StatusServiceUnavailable)
+	a := fastRetries(newServiceAccountAuth("id", "secret", "1", srv.URL, 2))
+
+	const callers = 12
+	errs := make(chan error, callers)
+	for i := 0; i < callers; i++ {
+		go func() {
+			req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+			errs <- a.apply(context.Background(), req)
+		}()
+	}
+	for i := 0; i < callers; i++ {
+		err := <-errs
+		var authErr *AuthError
+		if !errors.As(err, &authErr) || authErr.StatusCode != http.StatusServiceUnavailable {
+			t.Errorf("every caller must get the endpoint's error, got %v", err)
+		}
+	}
+	if n := calls.Load(); n != 3 {
+		t.Errorf("token requests = %d, want 3 (one budget of 1+2 attempts shared by all %d callers)", n, callers)
+	}
+}
+
+func TestServiceAccountAuth_FailureMemoryExpiresAndSuccessClearsIt(t *testing.T) {
+	srv, calls := flakyTokenServer(t, 3, http.StatusServiceUnavailable) // first budget (3 attempts) fails, then it recovers
+	a := fastRetries(newServiceAccountAuth("id", "secret", "1", srv.URL, 2))
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	a.now = func() time.Time { return now }
+	apply := func() error {
+		req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+		return a.apply(context.Background(), req)
+	}
+
+	if err := apply(); err == nil {
+		t.Fatal("first budget should fail")
+	}
+	if err := apply(); err == nil || calls.Load() != 3 {
+		t.Fatalf("inside the window the failure is returned without a request: err=%v requests=%d", err, calls.Load())
+	}
+
+	now = now.Add(tokenFailureMemory + time.Second)
+	if err := apply(); err != nil {
+		t.Fatalf("after the window a new attempt must be made, and it now succeeds: %v", err)
+	}
+	if calls.Load() != 4 {
+		t.Errorf("requests = %d, want 4", calls.Load())
+	}
+	if a.failErr != nil {
+		t.Error("a success must clear the remembered failure")
+	}
+}
+
+func TestServiceAccountAuth_RejectedCredentialsAreRememberedToo(t *testing.T) {
+	srv, calls := flakyTokenServer(t, 1000, http.StatusBadRequest)
+	a := fastRetries(newServiceAccountAuth("id", "wrong", "1", srv.URL, 4))
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	a.now = func() time.Time { return now }
+	apply := func() error {
+		req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+		return a.apply(context.Background(), req)
+	}
+
+	for i := 0; i < 5; i++ {
+		_ = apply()
+	}
+	if calls.Load() != 1 {
+		t.Errorf("a bad secret must not be sent again by every queued caller: %d requests, want 1", calls.Load())
+	}
+	now = now.Add(tokenFailureMemory + time.Second)
+	_ = apply()
+	if calls.Load() != 2 {
+		t.Errorf("after the window it is tried again: %d requests, want 2", calls.Load())
+	}
+}
+
+func TestServiceAccountAuth_ACancelledCallerDoesNotPoisonTheOthers(t *testing.T) {
+	var calls atomic.Int32
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 1 {
+			// The first caller's request hangs until it is cancelled (or the test ends).
+			select {
+			case <-r.Context().Done():
+			case <-release:
+			}
+			return
+		}
+		_, _ = w.Write([]byte(`{"access_token":"ok","expires_in":900}`))
+	}))
+	defer srv.Close()
+	defer close(release) // runs before srv.Close, which waits for handlers
+	a := newServiceAccountAuth("id", "secret", "1", srv.URL, 0)
+
+	// Cancel while the request is in flight, so the failure is the caller's own.
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		for calls.Load() == 0 {
+			time.Sleep(time.Millisecond)
+		}
+		cancel()
+	}()
+	req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+	if err := a.apply(ctx, req); err == nil {
+		t.Fatal("the cancelled caller must see an error")
+	}
+
+	// Someone else's Ctrl-C says nothing about the endpoint: the next caller
+	// must try for itself, and here succeeds because the endpoint is fine.
+	req2, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+	if err := a.apply(context.Background(), req2); err != nil {
+		t.Errorf("a cancelled caller must not be remembered as an endpoint failure: %v", err)
+	}
+}
+
+func TestServiceAccountAuth_BackoffDoublesAndIsCapped(t *testing.T) {
+	srv, _ := flakyTokenServer(t, 1000, http.StatusServiceUnavailable)
+	a := newServiceAccountAuth("id", "secret", "1", srv.URL, 6)
+	a.failureMemory = 0
+	var waits []time.Duration
+	a.sleep = func(_ context.Context, d time.Duration) error { waits = append(waits, d); return nil }
+
+	req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+	_ = a.apply(context.Background(), req)
+
+	want := []time.Duration{
+		defaultRetryWaitMin, 2 * defaultRetryWaitMin, 4 * defaultRetryWaitMin, 8 * defaultRetryWaitMin,
+		defaultRetryWaitMax, defaultRetryWaitMax, // 8s and 16s are capped at the maximum
+	}
+	if fmt.Sprint(waits) != fmt.Sprint(want) {
+		t.Errorf("backoff = %v, want %v", waits, want)
+	}
+}
+
+// A response whose body breaks off part-way (a dropped connection) is a
+// transient failure, not a rejected credential.
+func TestServiceAccountAuth_ABrokenResponseBodyIsRetried(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if calls.Add(1) <= 2 {
+			w.Header().Set("Content-Length", "200")
+			_, _ = w.Write([]byte(`{"access_to`)) // far fewer bytes than promised
+			return
+		}
+		_, _ = w.Write([]byte(`{"access_token":"ok","expires_in":900}`))
+	}))
+	defer srv.Close()
+	a := fastRetries(newServiceAccountAuth("id", "secret", "1", srv.URL, 3))
+
+	req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+	if err := a.apply(context.Background(), req); err != nil {
+		t.Fatalf("a broken body should be retried until it works: %v", err)
+	}
+	if calls.Load() != 3 || req.Header.Get("Authorization") != "Bearer ok" {
+		t.Errorf("attempts=%d auth=%q, want recovery on attempt 3", calls.Load(), req.Header.Get("Authorization"))
+	}
+}
+
+// brokenBodyTokenServer answers every request with the given status and a body
+// that breaks off part-way (the connection is cut after a few bytes).
+func brokenBodyTokenServer(t *testing.T, status int) (*httptest.Server, *atomic.Int32) {
+	t.Helper()
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.Header().Set("Content-Length", "500")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(`{"error":"inv`)) // far fewer bytes than promised
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &calls
+}
+
+// A body cut short must not override what the status line already said: a 401
+// is a rejected credential however much of the body arrived, and repeating
+// cannot help.
+func TestServiceAccountAuth_ABrokenBodyDoesNotOverrideTheStatusClassification(t *testing.T) {
+	cases := []struct {
+		status       int
+		wantAttempts int32
+		wantRejected bool
+	}{
+		{http.StatusBadRequest, 1, true},
+		{http.StatusUnauthorized, 1, true},
+		{http.StatusForbidden, 1, true},
+		{http.StatusNotImplemented, 1, false},
+		{http.StatusHTTPVersionNotSupported, 1, false},
+		{http.StatusServiceUnavailable, 4, false}, // transient: the whole budget (1+3) is used
+		{http.StatusTooManyRequests, 4, false},
+	}
+	for _, tc := range cases {
+		t.Run(http.StatusText(tc.status), func(t *testing.T) {
+			srv, calls := brokenBodyTokenServer(t, tc.status)
+			a := fastRetries(newServiceAccountAuth("id", "secret", "1", srv.URL, 3))
+			req, _ := http.NewRequest(http.MethodGet, "http://x", nil)
+			err := a.apply(context.Background(), req)
+
+			var authErr *AuthError
+			if !errors.As(err, &authErr) || authErr.StatusCode != tc.status {
+				t.Fatalf("want an AuthError carrying status %d, got %v", tc.status, err)
+			}
+			if calls.Load() != tc.wantAttempts {
+				t.Errorf("attempts = %d, want %d", calls.Load(), tc.wantAttempts)
+			}
+			if authErr.RejectedCredentials() != tc.wantRejected {
+				t.Errorf("RejectedCredentials = %v, want %v", authErr.RejectedCredentials(), tc.wantRejected)
+			}
+		})
 	}
 }

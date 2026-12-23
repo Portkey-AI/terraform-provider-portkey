@@ -19,6 +19,10 @@ Use this data source to get information about a Portkey config.
 
 - `slug` (String) The slug of the config to look up.
 
+### Optional
+
+- `workspace_id` (String) Workspace ID the config belongs to. Required with Prisma AIRS authentication, where lookups are scoped to a workspace (use the workspace UUID). Not used, and cannot be set, with a Portkey API key.
+
 ### Read-Only
 
 - `config` (String) JSON configuration object.
@@ -29,4 +33,3 @@ Use this data source to get information about a Portkey config.
 - `status` (String) Status of the config (active, archived).
 - `updated_at` (String) Timestamp when the config was last updated.
 - `version_id` (String) Current version ID of the config.
-- `workspace_id` (String) Workspace ID the config belongs to.

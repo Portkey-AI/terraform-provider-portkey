@@ -90,6 +90,10 @@ func TestWorkspaceResource_AIRS_DestroyOnlyForgetsTheWorkspace(t *testing.T) {
 	}
 }
 
+// Regression guard for the routing introduced earlier in the stack (the client
+// now sets the scope itself); it is kept here because it caught a real failure
+// when a configuration was first applied against a tenant.
+//
 // A workspace guardrail carries workspace_id in the body, so the router can
 // only tell it apart from an organisation guardrail through the scope. Without
 // it the create went to the organisation API, which rejects workspace_id.
@@ -173,6 +177,7 @@ func TestWorkspaceResource_AIRS_ModifyPlan(t *testing.T) {
 		{"description removed from configuration", object(str("tf-test"), null, null), "description is managed in Strata Cloud Manager", `description = "Terraform Tests"`},
 		{"description set to empty", object(str("tf-test"), str(""), null), "description is managed in Strata Cloud Manager", `description = "Terraform Tests"`},
 		{"description not known yet", object(str("tf-test"), unknown, null), "", ""},
+		{"name not known yet", object(unknown, str("Terraform Tests"), null), "", ""},
 		// AIRS honours the icon (checked against a live tenant), so it must not be blocked.
 		{"icon added", object(str("tf-test"), str("Terraform Tests"), str("🧪")), "", ""},
 	}
@@ -218,4 +223,30 @@ func TestWorkspaceResource_AIRS_ModifyPlan(t *testing.T) {
 			t.Errorf("Portkey mode must allow it: %v", resp.Diagnostics)
 		}
 	})
+}
+
+// Destroying a workspace on AIRS only forgets it. When the user asked for a
+// cascade with force_delete, the warning has to say it did not happen and what
+// that leaves behind; without force_delete it should stay short.
+func TestWorkspaceResource_AIRS_DestroyWarningSaysWhenForceDeleteWasIgnored(t *testing.T) {
+	warn := func(forceDelete bool) string {
+		r, sresp := newWorkspaceResource(airsClientFailingOnRequests(t))
+		state := tfsdk.State{Schema: sresp.Schema, Raw: workspaceRaw(t, sresp, map[string]tftypes.Value{
+			"id": tftypes.NewValue(tftypes.String, "w"), "name": tftypes.NewValue(tftypes.String, "tf-test"),
+			"force_delete": tftypes.NewValue(tftypes.Bool, forceDelete),
+		})}
+		resp := &resource.DeleteResponse{State: state}
+		r.Delete(context.Background(), resource.DeleteRequest{State: state}, resp)
+		if resp.Diagnostics.HasError() || len(resp.Diagnostics) != 1 {
+			t.Fatalf("want exactly one warning, got %v", resp.Diagnostics)
+		}
+		return resp.Diagnostics[0].Detail()
+	}
+
+	if d := warn(true); !strings.Contains(d, "force_delete was ignored") || !strings.Contains(d, "still exist") {
+		t.Errorf("with force_delete the warning must say it was ignored and what remains: %q", d)
+	}
+	if d := warn(false); strings.Contains(d, "force_delete") {
+		t.Errorf("without force_delete the warning should not mention it: %q", d)
+	}
 }

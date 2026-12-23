@@ -160,7 +160,7 @@ func (r *workspaceResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				ElementType: types.StringType,
 			},
 			"force_delete": schema.BoolAttribute{
-				Description: "If true, automatically deletes all dependent resources (prompts, prompt partials, configs, guardrails, virtual keys) before deleting the workspace — including resources created outside Terraform. This is a Terraform-only convenience flag; the Portkey API does not support cascade deletion natively. Default: false, so a workspace holding dependents fails to delete with 409 AB07 rather than silently destroying resources Terraform does not manage.",
+				Description: "If true, automatically deletes all dependent resources (prompts, prompt partials, configs, guardrails, virtual keys) before deleting the workspace — including resources created outside Terraform. This is a Terraform-only convenience flag; the Portkey API does not support cascade deletion natively. Default: false, so a workspace holding dependents fails to delete with 409 AB07 rather than silently destroying resources Terraform does not manage. Ignored with Prisma AIRS authentication, where destroying a workspace only removes it from state.",
 				Optional:    true,
 				Computed:    true,
 				Default:     booldefault.StaticBool(false),
@@ -695,11 +695,14 @@ func (r *workspaceResource) Delete(ctx context.Context, req resource.DeleteReque
 		// The API refuses workspace deletion on Prisma AIRS. Forget the
 		// workspace rather than fail, so `terraform destroy` still completes;
 		// it is deliberately not cascaded to dependents.
-		resp.Diagnostics.AddWarning(
-			"Workspace removed from Terraform state only",
-			"Prisma AIRS workspaces are deleted in Strata Cloud Manager. \""+state.Name.ValueString()+
-				"\" was removed from Terraform state but still exists.",
-		)
+		detail := "Prisma AIRS workspaces are deleted in Strata Cloud Manager. \"" + state.Name.ValueString() +
+			"\" was removed from Terraform state but still exists."
+		if state.ForceDelete.ValueBool() {
+			detail += " force_delete was ignored: nothing inside the workspace was deleted, so its configs, guardrails, " +
+				"providers, API keys and other resources still exist. Any of them that are in your configuration are " +
+				"destroyed through their own entries; the rest remain until you remove them in Strata Cloud Manager."
+		}
+		resp.Diagnostics.AddWarning("Workspace removed from Terraform state only", detail)
 		return
 	}
 

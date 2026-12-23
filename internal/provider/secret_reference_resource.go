@@ -760,7 +760,7 @@ func (r *secretReferenceResource) Read(ctx context.Context, req resource.ReadReq
 	if err != nil {
 		// Treat 404 (AB08) as drift: resource is gone server-side, so remove it
 		// from state and let Terraform plan a recreate instead of erroring.
-		if strings.Contains(err.Error(), "404") {
+		if client.IsMissing(err) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -884,7 +884,7 @@ func (r *secretReferenceResource) Delete(ctx context.Context, req resource.Delet
 
 	if err := r.client.DeleteSecretReference(ctx, state.Slug.ValueString()); err != nil {
 		// Already gone server-side — treat as successful delete.
-		if strings.Contains(err.Error(), "404") {
+		if client.IsMissing(err) {
 			return
 		}
 		resp.Diagnostics.AddError(

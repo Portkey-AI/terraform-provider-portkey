@@ -238,7 +238,7 @@ func (r *integrationWorkspaceAccessResource) Read(ctx context.Context, req resou
 	workspace, err := r.client.GetIntegrationWorkspace(ctx, state.IntegrationID.ValueString(), state.WorkspaceID.ValueString())
 	if err != nil {
 		// Check if this is a "not found" error - if so, remove from state
-		if strings.Contains(err.Error(), "not found") {
+		if client.IsGone(err) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -339,7 +339,7 @@ func (r *integrationWorkspaceAccessResource) Delete(ctx context.Context, req res
 	_, err := r.client.GetIntegrationWorkspace(ctx, state.IntegrationID.ValueString(), state.WorkspaceID.ValueString())
 	if err != nil {
 		// If not found, resource is already gone - success
-		if strings.Contains(err.Error(), "not found") {
+		if client.IsGone(err) {
 			return
 		}
 		resp.Diagnostics.AddError(
@@ -358,7 +358,7 @@ func (r *integrationWorkspaceAccessResource) Delete(ctx context.Context, req res
 	err = r.client.UpdateIntegrationWorkspace(ctx, state.IntegrationID.ValueString(), workspaceReq)
 	if err != nil {
 		// If not found during disable, resource is already gone - success
-		if strings.Contains(err.Error(), "not found") {
+		if client.IsGone(err) {
 			return
 		}
 		resp.Diagnostics.AddError(

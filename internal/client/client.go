@@ -189,21 +189,105 @@ func NewClientWithConfig(cfg ClientConfig) (*Client, error) {
 type APIError struct {
 	StatusCode int
 	Body       string
+	// Mode is the API the response came from. The zero value is treated as
+	// Portkey, which keeps APIErrors built without a client (e.g. in tests)
+	// behaving as they always have.
+	Mode Mode
 }
 
 func (e *APIError) Error() string {
 	return fmt.Sprintf("API request failed with status %d: %s", e.StatusCode, e.Body)
 }
 
-// IsNotFound reports whether the error indicates a missing resource as
-// signalled by the Portkey API. Portkey returns 404 for some endpoints and
-// 403 (errorCode AB03) for others when a referenced resource has been
-// deleted out-of-band — both should be treated as missing-resource by
-// resource Read implementations so Terraform can reconcile state.
+// ErrorCode returns the structured errorCode from the response body
+// (AB01, AB03, AB08, ...), or "" when the body has none. Portkey nests it
+// under "data"; a top-level errorCode is accepted too.
+func (e *APIError) ErrorCode() string {
+	var b struct {
+		ErrorCode string `json:"errorCode"`
+		Data      struct {
+			ErrorCode string `json:"errorCode"`
+		} `json:"data"`
+	}
+	if json.Unmarshal([]byte(e.Body), &b) != nil {
+		return ""
+	}
+	if b.Data.ErrorCode != "" {
+		return b.Data.ErrorCode
+	}
+	return b.ErrorCode
+}
+
+// ErrNotFound marks a lookup that completed but found nothing, as opposed to
+// an API error. The client returns it (wrapped) when it lists a collection and
+// the item is not in it. Match it with IsMissing, not by message text.
+var ErrNotFound = errors.New("not found")
+
+type notFoundErr struct{ msg string }
+
+func (e *notFoundErr) Error() string        { return e.msg }
+func (e *notFoundErr) Is(target error) bool { return target == ErrNotFound }
+
+// notFoundError builds an ErrNotFound-matching error with a formatted message.
+func notFoundError(format string, args ...interface{}) error {
+	return &notFoundErr{msg: fmt.Sprintf(format, args...)}
+}
+
+// IsMissing reports whether the error means the requested resource does not
+// exist: Portkey answers 404; Prisma AIRS answers 404 with errorCode AB08. A
+// lookup that found nothing in a list (ErrNotFound) counts too.
+//
+// On Prisma AIRS a 404 with any other code (AB02 "invalid request", an HTML
+// "Cannot GET" page) means the request itself was wrong, for example a missing
+// workspace_id, and is deliberately not treated as a deleted resource.
+func IsMissing(err error) bool {
+	if errors.Is(err, ErrNotFound) {
+		return true
+	}
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusNotFound {
+		return false
+	}
+	if apiErr.Mode == ModeAIRS {
+		return apiErr.ErrorCode() == "AB08"
+	}
+	return true
+}
+
+// IsGone is IsMissing plus Portkey's long-standing leniency: on the Portkey API
+// an error whose text says "not found" also counts, whatever its status, which
+// some resources rely on when deleting or reading after out-of-band changes.
+// Prisma AIRS gets no such leniency, because an error body that merely mentions
+// "not found" must not drop a live resource from state or turn a failed write
+// into a silent success.
+func IsGone(err error) bool {
+	if IsMissing(err) {
+		return true
+	}
+	var apiErr *APIError
+	if errors.As(err, &apiErr) && apiErr.Mode != ModeAIRS {
+		return strings.Contains(apiErr.Error(), "not found")
+	}
+	return false
+}
+
+// IsNotFound reports whether a Read should treat the resource as gone so
+// Terraform can reconcile state.
+//
+// Portkey returns 404 for some endpoints and 403 (errorCode AB03) for others
+// when a referenced resource was deleted out-of-band, so both count.
+//
+// Prisma AIRS is stricter. Its 403s are permission or routing problems (the
+// gateway's AUTHZ_DENIED for a route that is not exposed, AB03 for a workspace
+// outside the caller's scope), never a deleted resource, and treating them as
+// one would drop live resources from state. Only 404 AB08 counts there.
 func IsNotFound(err error) bool {
 	var apiErr *APIError
 	if !errors.As(err, &apiErr) {
 		return false
+	}
+	if apiErr.Mode == ModeAIRS {
+		return IsMissing(err)
 	}
 	return apiErr.StatusCode == http.StatusNotFound ||
 		apiErr.StatusCode == http.StatusForbidden
@@ -257,6 +341,7 @@ func (c *Client) doRequest(ctx context.Context, method, path string, body interf
 		return nil, &APIError{
 			StatusCode: resp.StatusCode,
 			Body:       string(respBody),
+			Mode:       c.Mode,
 		}
 	}
 
@@ -2478,8 +2563,16 @@ func (c *Client) GetIntegrationWorkspace(ctx context.Context, integrationSlug, w
 	if len(workspaceID) == 36 && strings.Count(workspaceID, "-") == 4 {
 		workspace, err := c.GetWorkspace(ctx, workspaceID)
 		if err != nil {
-			// If we can't get workspace details, fall back to original error
-			return nil, fmt.Errorf("workspace %s not found for integration %s", workspaceID, integrationSlug)
+			// On Prisma AIRS only a confirmed absence counts as "not found". A
+			// permission denial, a routing problem or a network error says nothing
+			// about whether the workspace exists, and turning it into ErrNotFound
+			// would make a refresh drop the resource from state and a destroy
+			// report success without disabling anything. Portkey keeps its
+			// long-standing fallback.
+			if c.Mode == ModeAIRS && !IsMissing(err) {
+				return nil, fmt.Errorf("looking up workspace %s for integration %s: %w", workspaceID, integrationSlug, err)
+			}
+			return nil, notFoundError("workspace %s not found for integration %s", workspaceID, integrationSlug)
 		}
 
 		// Search again using the workspace slug
@@ -2490,7 +2583,7 @@ func (c *Client) GetIntegrationWorkspace(ctx context.Context, integrationSlug, w
 		}
 	}
 
-	return nil, fmt.Errorf("workspace %s not found for integration %s", workspaceID, integrationSlug)
+	return nil, notFoundError("workspace %s not found for integration %s", workspaceID, integrationSlug)
 }
 
 // UpdateIntegrationWorkspaces bulk updates workspace access for an integration
@@ -2613,7 +2706,7 @@ func (c *Client) GetIntegrationModel(ctx context.Context, integrationSlug, model
 		}
 	}
 
-	return nil, fmt.Errorf("model %s not found for integration %s", modelSlug, integrationSlug)
+	return nil, notFoundError("model %s not found for integration %s", modelSlug, integrationSlug)
 }
 
 // UpdateIntegrationModels bulk updates model access for an integration
@@ -2989,7 +3082,7 @@ func (c *Client) GetMcpIntegrationWorkspace(ctx context.Context, id, workspaceID
 		}
 	}
 
-	return nil, fmt.Errorf("workspace %s not found for MCP integration %s", workspaceID, id)
+	return nil, notFoundError("workspace %s not found for MCP integration %s", workspaceID, id)
 }
 
 // UpdateMcpIntegrationWorkspace updates a single workspace's access for an MCP integration

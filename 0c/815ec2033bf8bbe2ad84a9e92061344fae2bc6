@@ -1,0 +1,21 @@
+internal/client/client.go
+  s_3619712acba5d9::t_bb65ae73e1b8b5 930-941,943-949,951-956
+internal/client/routes_test.go
+  s_3619712acba5d9::t_bb65ae73e1b8b5 6-9,174-200
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "0c815ec2033bf8bbe2ad84a9e92061344fae2bc6",
+  "prompts": {},
+  "sessions": {
+    "s_3619712acba5d9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5894fb06-be53-42b9-babc-eab06f78355e",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Rohit Agarwal <rohit@portkey.ai>"
+    }
+  }
+}

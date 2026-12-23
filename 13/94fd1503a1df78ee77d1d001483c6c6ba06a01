@@ -1,0 +1,23 @@
+CHANGELOG.md
+  s_3619712acba5d9::t_34e41a9056409a 14
+  s_3619712acba5d9::t_51f0370281eb99 11
+docs/guides/prisma-airs.md
+  s_3619712acba5d9::t_34e41a9056409a 85-105
+  s_3619712acba5d9::t_1344929da17870 31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "1394fd1503a1df78ee77d1d001483c6c6ba06a01",
+  "prompts": {},
+  "sessions": {
+    "s_3619712acba5d9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5894fb06-be53-42b9-babc-eab06f78355e",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Rohit Agarwal <rohit@portkey.ai>"
+    }
+  }
+}

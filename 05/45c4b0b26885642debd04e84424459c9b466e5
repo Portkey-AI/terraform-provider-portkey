@@ -1,0 +1,135 @@
+internal/client/auth_test.go
+  s_3619712acba5d9::t_8abc4c8e276c66 557-647
+  s_3619712acba5d9::t_cae6cceb846fae 197,205
+  s_3619712acba5d9::t_aa864589f4095c 107-111,115-116,120-123,178-182,212-241,243-421
+  s_3619712acba5d9::t_38eeea10e7e5e4 242
+internal/client/client.go
+  s_3619712acba5d9::t_a15bb410b4705d 3423
+  s_3619712acba5d9::t_1515e1397700b2 160-171,176,3412-3422
+  s_3619712acba5d9::t_7163fee2814ae8 310-312,1172,1176-1180,1182-1190
+  s_3619712acba5d9::t_1a8c201b38d520 307-309
+  s_3619712acba5d9::t_ffde98352e34b5 955-957,1173-1175,1181,2042-2044,2919-2921
+  s_3619712acba5d9::t_afff18cf667834 10,115-116,3394,3399-3400,3402-3409,3411
+  s_3619712acba5d9::t_bb65ae73e1b8b5 995
+  s_3619712acba5d9::t_8e37eb1f57b12a 221-235,237-238,244-246,257-273,2575,2586,2709,3085
+  s_3619712acba5d9::t_34905325b5c22b 2566-2574
+internal/provider/workspace_cascade_test.go
+  s_3619712acba5d9::t_d3003612e7daf9 1-78
+docs/resources/integration_model_access.md
+  s_3619712acba5d9::t_6da12b4bc8c822 13-14
+internal/provider/workspace_resource.go
+  s_3619712acba5d9::t_d3003612e7daf9 593-605,609-618
+  s_3619712acba5d9::t_12c0dcc23001ad 630,643
+docs/resources/mcp_integration_capabilities.md
+  s_3619712acba5d9::t_6da12b4bc8c822 13-14
+internal/provider/api_key_resource.go
+  s_3619712acba5d9::t_51f56abec57089 854,1044,1466,1658,1687,1725
+  s_3619712acba5d9::t_6c8392b135e446 1737-1738
+internal/provider/guardrail_resource.go
+  s_3619712acba5d9::t_51f56abec57089 180,219,296,334
+  s_3619712acba5d9::t_c355ad6bf1c42b 170
+  s_3619712acba5d9::t_6c8392b135e446 346-347
+internal/provider/provider_resource.go
+  s_3619712acba5d9::t_51f56abec57089 172,211,282,316
+internal/provider/scope.go
+  s_3619712acba5d9::t_51f56abec57089 1-4,7,11-25
+  s_3619712acba5d9::t_6c8392b135e446 5-6,26-84
+  s_3619712acba5d9::t_a8414ea5d4cca0 9-10
+internal/provider/usage_limits_policy_resource.go
+  s_3619712acba5d9::t_51f56abec57089 254,293,374,412
+  s_3619712acba5d9::t_6c8392b135e446 424-425
+internal/client/routes_test.go
+  s_3619712acba5d9::t_ae29de216d0229 1-5,7-32,7-9,11-32,38-82,84-97,152-169
+  s_3619712acba5d9::t_89d761b271c8a9 6
+  s_3619712acba5d9::t_aca15b4bd8327d 33-37,83,98-128,130-151
+  s_3619712acba5d9::t_8176d7190b0c83 129
+internal/provider/config_resource.go
+  s_3619712acba5d9::t_51f56abec57089 187,232,338,348,388
+  s_3619712acba5d9::t_6c8392b135e446 400-401
+internal/provider/rate_limits_policy_resource.go
+  s_3619712acba5d9::t_51f56abec57089 195,234,296,334
+  s_3619712acba5d9::t_6c8392b135e446 346-347
+internal/client/routes.go
+  s_3619712acba5d9::t_a23c04626e3b23 1-71,75-79,81-91,97-116,118-121,123-124,131,134,136-157,161-167,171-185
+  s_3619712acba5d9::t_67f24df9c171cc 117,132
+  s_3619712acba5d9::t_8176d7190b0c83 80
+  s_3619712acba5d9::t_1a8c201b38d520 72-74,92-96,122,125-130,133,135,158-160,168-170
+internal/provider/scope_propagation_test.go
+  s_3619712acba5d9::t_a0240f2500910b 1-151
+internal/provider/mcp_integration_resource.go
+  s_3619712acba5d9::t_12c0dcc23001ad 222,246,304,335
+  s_3619712acba5d9::t_6c8392b135e446 350-351
+internal/provider/integration_resource.go
+  s_3619712acba5d9::t_12c0dcc23001ad 337,433,622,703
+  s_3619712acba5d9::t_6c8392b135e446 715-716
+  s_3619712acba5d9::t_a1fc9b87b5ad77 392,403,487,638,675
+internal/client/routing_wiring_test.go
+  s_3619712acba5d9::t_968c98ac0b4cd9 1-176
+internal/provider/provider_auth_test.go
+  s_3619712acba5d9::t_e148c72a6f593e 302
+  s_3619712acba5d9::t_0523aa3e0a56b6 20-24,29-31,46-48,59-67,107-109,156-186,188-301,303-344,346-366
+  s_3619712acba5d9::t_0f4ff6ba5d3f60 19
+internal/provider/provider.go
+  s_3619712acba5d9::t_6bd4804692041d 5-7,10,293,312-313,335-336,404-405,408-414
+  s_3619712acba5d9::t_0523aa3e0a56b6 406-407
+  s_3619712acba5d9::t_681817b592b4cc 125-133,135,211,214,268-287,314-329
+  s_3619712acba5d9::t_a18fd0fafa8e99 86,415
+internal/client/auth.go
+  s_3619712acba5d9::t_5d30d4f249413f 26,62-64,97,129,136-141,148-154,160-187,193-200
+docs/resources/usage_limits_policy.md
+  s_3619712acba5d9::t_f188190f10bb38 40-51
+docs/resources/api_key.md
+  s_3619712acba5d9::t_f188190f10bb38 244-255
+docs/resources/config.md
+  s_3619712acba5d9::t_f188190f10bb38 36-47
+docs/resources/mcp_integration.md
+  s_3619712acba5d9::t_f188190f10bb38 87-89
+docs/resources/rate_limits_policy.md
+  s_3619712acba5d9::t_f188190f10bb38 37-48
+docs/resources/integration.md
+  s_3619712acba5d9::t_f188190f10bb38 220-231
+docs/resources/guardrail.md
+  s_3619712acba5d9::t_f188190f10bb38 99-110
+internal/provider/integration_scope_test.go
+  s_3619712acba5d9::t_d8668b3013e6ae 1-90
+internal/provider/import_scope_test.go
+  s_3619712acba5d9::t_d6f72d4743ab78 1-128
+internal/client/errors_test.go
+  s_3619712acba5d9::t_9ca9b31272b51d 17-22,34-36,79-88,94
+  s_3619712acba5d9::t_23248819ed8a1d 13-15,112-116,121-124,130-175
+  s_3619712acba5d9::t_1cb7e65170986e 9,176-229
+  s_3619712acba5d9::t_a1c437b9147f3a 230
+internal/provider/not_found_handling_test.go
+  s_3619712acba5d9::t_44f50d8375f371 1-6,8-141,164-165,170,190-192,252-255
+  s_3619712acba5d9::t_eef6ab49fa73f7 7,142-163,166-169,171-189,193-251
+internal/provider/integration_model_access_resource.go
+  s_3619712acba5d9::t_5f6ce517fd13d7 276,361,376,395
+internal/provider/integration_workspace_access_resource.go
+  s_3619712acba5d9::t_1be700550a610a 241,342,361
+internal/provider/mcp_integration_workspace_access_resource.go
+  s_3619712acba5d9::t_6b380824691704 155,224,243
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "0545c4b0b26885642debd04e84424459c9b466e5",
+  "prompts": {},
+  "sessions": {
+    "s_3619712acba5d9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5894fb06-be53-42b9-babc-eab06f78355e",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Rohit Agarwal <rohit@portkey.ai>"
+    },
+    "s_a77e794d67e217": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8a6eb076-c130-47fe-b350-a7824d25020b",
+        "model": "gemini-4-neon"
+      },
+      "human_author": "Rohit Agarwal <rohit@portkey.ai>"
+    }
+  }
+}

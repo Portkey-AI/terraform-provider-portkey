@@ -3,13 +3,19 @@ internal/provider/scope_propagation_test.go
 internal/client/routes.go
   s_3619712acba5d9::t_8176d7190b0c83 80
   s_3619712acba5d9::t_1a8c201b38d520 72-74,92-96,122,125-130,133,135,158-160,168-170
+  s_3619712acba5d9::t_67f24df9c171cc 117,132
+  s_3619712acba5d9::t_a23c04626e3b23 1-71,75-79,81-91,97-116,118-121,123-124,131,134,136-157,161-167,171-185
 internal/client/routes_test.go
   s_3619712acba5d9::t_89d761b271c8a9 6
   s_3619712acba5d9::t_aca15b4bd8327d 33-37,83,98-128,130-151
   s_3619712acba5d9::t_8176d7190b0c83 129
+  s_3619712acba5d9::t_ae29de216d0229 1-5,7-9,11-32,38-82,84-97,152-169
 internal/client/client.go
   s_3619712acba5d9::t_1a8c201b38d520 211-213
   s_3619712acba5d9::t_ffde98352e34b5 858-860,1076-1078,1084,1945-1947,2814-2816
+  s_3619712acba5d9::t_afff18cf667834 10,115-116,3289,3294-3295,3297-3304,3306
+  s_3619712acba5d9::t_7163fee2814ae8 214-216,1075,1079-1083,1085-1093
+  s_3619712acba5d9::t_bb65ae73e1b8b5 898
 internal/provider/workspace_resource.go
   s_3619712acba5d9::t_12c0dcc23001ad 626,639
 internal/provider/mcp_integration_resource.go
@@ -18,6 +24,36 @@ internal/provider/integration_resource.go
   s_3619712acba5d9::t_12c0dcc23001ad 337,433,622,703
 internal/client/routing_wiring_test.go
   s_3619712acba5d9::t_968c98ac0b4cd9 1-176
+internal/provider/provider_auth_test.go
+  s_3619712acba5d9::t_e148c72a6f593e 302
+  s_3619712acba5d9::t_0523aa3e0a56b6 20-24,29-31,46-48,59-67,107-109,156-186,188-301,303-344,346-366
+  s_3619712acba5d9::t_0f4ff6ba5d3f60 19
+internal/client/auth_test.go
+  s_3619712acba5d9::t_aa864589f4095c 105-109,113-114,118-121,176-180,210-239,241-419
+  s_3619712acba5d9::t_38eeea10e7e5e4 240
+  s_3619712acba5d9::t_cae6cceb846fae 195,203
+internal/provider/provider.go
+  s_3619712acba5d9::t_6bd4804692041d 5-7,10,293,312-313,335-336,404-405,408-414
+  s_3619712acba5d9::t_0523aa3e0a56b6 406-407
+  s_3619712acba5d9::t_681817b592b4cc 125-133,135,211,214,268-287,314-329
+  s_3619712acba5d9::t_a18fd0fafa8e99 86,415
+internal/client/auth.go
+  s_3619712acba5d9::t_5d30d4f249413f 26,62-64,97,129,136-141,148-154,160-187,193-200
+internal/provider/usage_limits_policy_resource.go
+  s_3619712acba5d9::t_51f56abec57089 254,293,374,412
+internal/provider/api_key_resource.go
+  s_3619712acba5d9::t_51f56abec57089 854,1044,1466,1658,1687,1725
+internal/provider/config_resource.go
+  s_3619712acba5d9::t_51f56abec57089 188,233,339,349,389
+internal/provider/scope.go
+  s_3619712acba5d9::t_51f56abec57089 1-5,6-20
+internal/provider/guardrail_resource.go
+  s_3619712acba5d9::t_51f56abec57089 181,220,297,335
+  s_3619712acba5d9::t_c355ad6bf1c42b 171
+internal/provider/provider_resource.go
+  s_3619712acba5d9::t_51f56abec57089 172,211,282,316
+internal/provider/rate_limits_policy_resource.go
+  s_3619712acba5d9::t_51f56abec57089 196,235,297,335
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -30,6 +66,14 @@ internal/client/routing_wiring_test.go
         "tool": "claude",
         "id": "5894fb06-be53-42b9-babc-eab06f78355e",
         "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Rohit Agarwal <rohit@portkey.ai>"
+    },
+    "s_a77e794d67e217": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8a6eb076-c130-47fe-b350-a7824d25020b",
+        "model": "gemini-4-neon"
       },
       "human_author": "Rohit Agarwal <rohit@portkey.ai>"
     }

@@ -40,13 +40,13 @@ treat them as experimental and test in a non-production tenant first.
 |---|---|
 | `portkey_workspace` | Tested, **import only** (see below) |
 | `portkey_config`, `portkey_provider`, `portkey_usage_limits_policy` | Tested |
-| `portkey_integration`, `portkey_integration_workspace_access` | Tested |
+| `portkey_integration`, `portkey_integration_workspace_access` | Tested, including workspace-level integrations (`workspace_id` set) |
 | `portkey_guardrail` | Tested, organisation-level and workspace-level |
 | `portkey_api_key` | Tested for workspace **service** keys. Workspace keys only; scopes are limited to `completions.write`, `logs.write`, `prompts.render`, `mcp.invoke`, `agents.invoke`. `user` keys are untested. |
 | `portkey_rate_limits_policy` | Routes exist |
 | `portkey_workspace_defaults`, `portkey_workspace_security_settings` | Tested. Guardrails in `workspace_defaults` are **UUIDs**, not slugs (reference `portkey_guardrail.x.id`). Your organisation controls which security setting sections workspaces may override; changing a flag in a blocked section fails with `Workspace override is not enabled for the following section(s)`. |
 | `portkey_integration_model_access` | Routes exist |
-| `portkey_mcp_integration`, `..._workspace_access`, `..._capabilities` | Routes exist at organisation level. A workspace-level `portkey_mcp_integration` is likely to need further work. |
+| `portkey_mcp_integration`, `..._workspace_access`, `..._capabilities` | Routes exist, at organisation and workspace level. A create is rejected by the tenant's allowed-hosts policy unless the MCP server's host is allowed. Full create/update/delete has not been verified. |
 | `portkey_secret_reference` | Routes exist |
 | `portkey_user`, `portkey_users`, `portkey_user_invite`, `portkey_workspace_member` | Not available: managed in Strata Cloud Manager |
 | `portkey_prompt`, `portkey_prompt_partial`, `portkey_prompt_collection` (and data sources) | Not available |

@@ -1,0 +1,31 @@
+internal/client/auth_test.go
+  s_3619712acba5d9::t_467ead374eccce 1199-1251
+docs/guides/prisma-airs.md
+  s_3619712acba5d9::t_893a1de3af8290 48-49
+internal/provider/workspace_airs_test.go
+  s_3619712acba5d9::t_8d6644ec93dd7e 256-351
+  s_3619712acba5d9::t_907e46bf9b6ea9 10-12
+CHANGELOG.md
+  s_3619712acba5d9::t_893a1de3af8290 18-21
+internal/provider/workspace_resource.go
+  s_3619712acba5d9::t_998c61edaf7900 401-406,409,772-779,784
+internal/client/auth.go
+  s_3619712acba5d9::t_43aa809d732d3e 202-211,216,311-318
+  s_3619712acba5d9::t_62838152eb9db0 319
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "6df0780f3c180ad42c0cd221951d98c0eb33f42f",
+  "prompts": {},
+  "sessions": {
+    "s_3619712acba5d9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5894fb06-be53-42b9-babc-eab06f78355e",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Rohit Agarwal <rohit@portkey.ai>"
+    }
+  }
+}

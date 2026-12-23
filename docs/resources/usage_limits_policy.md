@@ -37,3 +37,15 @@ Manages a Portkey usage limits policy. Controls total usage (cost or tokens) ove
 - `next_usage_reset_at` (String) ISO8601 datetime for the next scheduled usage reset. Computed by the API when periodic_reset or periodic_reset_days is set.
 - `status` (String) Status of the policy (active, archived).
 - `updated_at` (String) Timestamp when the policy was last updated.
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Portkey: import using the policy ID
+terraform import portkey_usage_limits_policy.example <policy-id>
+
+# Prisma AIRS: give the workspace UUID first
+terraform import portkey_usage_limits_policy.example <workspace-id>:<policy-id>
+```

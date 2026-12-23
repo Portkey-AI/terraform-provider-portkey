@@ -84,4 +84,7 @@ Import is supported using the following syntax:
 ```shell
 # Import using the MCP integration UUID
 terraform import portkey_mcp_integration.example <integration-id>
+
+# A workspace-level MCP integration needs the workspace UUID first
+terraform import portkey_mcp_integration.example <workspace-id>:<integration-id>
 ```

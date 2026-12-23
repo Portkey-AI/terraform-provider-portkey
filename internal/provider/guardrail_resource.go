@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -344,8 +343,8 @@ func (r *guardrailResource) Delete(ctx context.Context, req resource.DeleteReque
 
 // ImportState imports the resource state.
 func (r *guardrailResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	// Import by slug
-	resource.ImportStatePassthroughID(ctx, path.Root("slug"), req, resp)
+	// "<workspace_id>:<guardrail slug>", or just the guardrail slug where the workspace is not needed.
+	importWorkspaceScoped(ctx, r.client, req, resp, "slug", "guardrail slug", false)
 }
 
 // mapGuardrailToState maps a Guardrail API response to the Terraform state model

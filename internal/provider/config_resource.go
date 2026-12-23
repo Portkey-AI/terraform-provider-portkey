@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
@@ -398,6 +397,6 @@ func (r *configResource) Delete(ctx context.Context, req resource.DeleteRequest,
 
 // ImportState imports the resource state.
 func (r *configResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	// Import by slug
-	resource.ImportStatePassthroughID(ctx, path.Root("slug"), req, resp)
+	// "<workspace_id>:<config slug>", or just the config slug where the workspace is not needed.
+	importWorkspaceScoped(ctx, r.client, req, resp, "slug", "config slug", true)
 }

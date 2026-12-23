@@ -1,0 +1,23 @@
+internal/client/client.go
+  s_3619712acba5d9::t_a15bb410b4705d 3301
+  s_3619712acba5d9::t_1515e1397700b2 160-171,176,3290-3300
+internal/client/auth_test.go
+  s_3619712acba5d9::t_d21b1838607aeb 15-16
+  s_3619712acba5d9::t_8abc4c8e276c66 557-647
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "5db1c4a51e35372358cb60cea8164b8a560826e4",
+  "prompts": {},
+  "sessions": {
+    "s_3619712acba5d9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5894fb06-be53-42b9-babc-eab06f78355e",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": null
+    }
+  }
+}

@@ -1734,8 +1734,8 @@ func (r *apiKeyResource) Delete(ctx context.Context, req resource.DeleteRequest,
 
 // ImportState imports the resource state.
 func (r *apiKeyResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	// Import by ID
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	// "<workspace_id>:<sub_type>:<api_key_id>" for Prisma AIRS, or just the ID for Portkey.
+	importAPIKey(ctx, r.client, req, resp)
 }
 
 // parseAPIKeyType parses the combined type field (e.g., "organisation-service") into type and sub_type

@@ -389,7 +389,7 @@ func (r *integrationResource) Create(ctx context.Context, req resource.CreateReq
 			AllowAllModels: &allowAll,
 			Models:         []client.IntegrationModel{},
 		}
-		err = r.client.UpdateIntegrationModels(ctx, createResp.Slug, modelsReq)
+		err = r.client.UpdateIntegrationModels(inWorkspace(ctx, plan.WorkspaceID.ValueString()), createResp.Slug, modelsReq)
 		if err != nil {
 			resp.Diagnostics.AddError(
 				"Error setting allow_all_models",
@@ -400,7 +400,7 @@ func (r *integrationResource) Create(ctx context.Context, req resource.CreateReq
 	}
 
 	// Read allow_all_models from the models endpoint to get the actual API value
-	modelsResp, err := r.client.GetIntegrationModels(ctx, integration.Slug)
+	modelsResp, err := r.client.GetIntegrationModels(inWorkspace(ctx, plan.WorkspaceID.ValueString()), integration.Slug)
 	if err != nil {
 		// If we can't read models, use the plan value so state is still saved
 		resp.Diagnostics.AddWarning(
@@ -484,7 +484,7 @@ func (r *integrationResource) Read(ctx context.Context, req resource.ReadRequest
 	state.SecretMappings = newMappings
 
 	// Read allow_all_models from the models endpoint
-	modelsResp, err := r.client.GetIntegrationModels(ctx, state.Slug.ValueString())
+	modelsResp, err := r.client.GetIntegrationModels(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.Slug.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error reading integration models",
@@ -635,7 +635,7 @@ func (r *integrationResource) Update(ctx context.Context, req resource.UpdateReq
 			AllowAllModels: &allowAll,
 			Models:         []client.IntegrationModel{},
 		}
-		err = r.client.UpdateIntegrationModels(ctx, state.Slug.ValueString(), modelsReq)
+		err = r.client.UpdateIntegrationModels(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.Slug.ValueString(), modelsReq)
 		if err != nil {
 			resp.Diagnostics.AddError(
 				"Error updating allow_all_models",
@@ -672,7 +672,7 @@ func (r *integrationResource) Update(ctx context.Context, req resource.UpdateReq
 	plan.SecretMappings = newMappings
 
 	// Read allow_all_models from the models endpoint
-	modelsResp, err := r.client.GetIntegrationModels(ctx, integration.Slug)
+	modelsResp, err := r.client.GetIntegrationModels(inWorkspace(ctx, plan.WorkspaceID.ValueString()), integration.Slug)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error reading integration models after update",
@@ -712,8 +712,8 @@ func (r *integrationResource) Delete(ctx context.Context, req resource.DeleteReq
 
 // ImportState imports the resource state.
 func (r *integrationResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	// Import by slug
-	resource.ImportStatePassthroughID(ctx, path.Root("slug"), req, resp)
+	// "<workspace_id>:<integration slug>", or just the integration slug where the workspace is not needed.
+	importWorkspaceScoped(ctx, r.client, req, resp, "slug", "integration slug", false)
 }
 
 // ValidateConfig enforces cross-attribute invariants on secret_mappings that

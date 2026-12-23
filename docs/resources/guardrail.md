@@ -96,3 +96,15 @@ Workspace-scoped guardrails use the parallel `guardrails.*` family instead, so a
 - `status` (String) Status of the guardrail (active, archived).
 - `updated_at` (String) Timestamp when the guardrail was last updated.
 - `version_id` (String) Current version ID of the guardrail.
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Import using the guardrail slug (an organisation-level guardrail on Prisma AIRS)
+terraform import portkey_guardrail.example <guardrail-slug>
+
+# Prisma AIRS: a workspace-level guardrail needs the workspace UUID first
+terraform import portkey_guardrail.example <workspace-id>:<guardrail-slug>
+```

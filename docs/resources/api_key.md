@@ -241,3 +241,15 @@ Optional:
 - `periodic_reset` (String) When to reset the usage counter: `monthly` or `weekly`.
 - `periodic_reset_days` (Number) Custom reset interval in days (1–365). Alternative to `periodic_reset` for non-standard cadences.
 - `next_usage_reset_at` (String) ISO8601 datetime for the next scheduled usage reset. Optional override; computed by the API when `periodic_reset` is set.
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Portkey: import using the API key ID
+terraform import portkey_api_key.example <api-key-id>
+
+# Prisma AIRS: give the workspace UUID and the key type (service or user) first
+terraform import portkey_api_key.example <workspace-id>:service:<api-key-id>
+```

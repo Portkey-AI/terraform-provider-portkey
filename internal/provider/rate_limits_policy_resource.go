@@ -6,7 +6,6 @@ import (
 	"fmt"
 
 	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -344,7 +343,8 @@ func (r *rateLimitsPolicyResource) Delete(ctx context.Context, req resource.Dele
 
 // ImportState imports the resource state.
 func (r *rateLimitsPolicyResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	// "<workspace_id>:<policy id>", or just the policy id where the workspace is not needed.
+	importWorkspaceScoped(ctx, r.client, req, resp, "id", "policy id", true)
 }
 
 // mapPolicyToState maps a RateLimitsPolicy API response to the Terraform state model

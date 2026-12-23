@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -349,7 +348,8 @@ func (r *mcpIntegrationResource) Delete(ctx context.Context, req resource.Delete
 
 // ImportState imports the resource state.
 func (r *mcpIntegrationResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	// "<workspace_id>:<integration id>", or just the integration id where the workspace is not needed.
+	importWorkspaceScoped(ctx, r.client, req, resp, "id", "integration id", false)
 }
 
 // mapMcpIntegrationToState maps a client McpIntegration to the resource model

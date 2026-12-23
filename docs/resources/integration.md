@@ -217,3 +217,15 @@ resource "portkey_integration" "vertex" {
   ]
 }
 ```
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Import using the integration slug (an organisation-level integration)
+terraform import portkey_integration.example <integration-slug>
+
+# A workspace-level integration needs the workspace UUID first
+terraform import portkey_integration.example <workspace-id>:<integration-slug>
+```

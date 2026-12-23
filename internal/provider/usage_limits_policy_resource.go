@@ -421,7 +421,8 @@ func (r *usageLimitsPolicyResource) Delete(ctx context.Context, req resource.Del
 
 // ImportState imports the resource state.
 func (r *usageLimitsPolicyResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	// "<workspace_id>:<policy id>", or just the policy id where the workspace is not needed.
+	importWorkspaceScoped(ctx, r.client, req, resp, "id", "policy id", true)
 }
 
 // mapPolicyToState maps a UsageLimitsPolicy API response to the Terraform state model

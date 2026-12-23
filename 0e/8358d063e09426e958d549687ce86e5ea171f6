@@ -1,0 +1,36 @@
+README.md
+  s_3619712acba5d9::t_344bb6abb14f81 73-75,100-116
+  s_3619712acba5d9::t_4fc48edab0ec1f 117
+docs/index.md
+  s_3619712acba5d9::t_344bb6abb14f81 5,10-12,21-25,27
+docs/guides/prisma-airs.md
+  s_3619712acba5d9::t_344bb6abb14f81 1-76
+CHANGELOG.md
+  s_3619712acba5d9::t_344bb6abb14f81 10-19
+docs/data-sources/guardrail.md
+  s_3619712acba5d9::t_344bb6abb14f81 22-25
+docs/data-sources/config.md
+  s_3619712acba5d9::t_344bb6abb14f81 22-25
+docs/data-sources/rate_limits_policy.md
+  s_3619712acba5d9::t_344bb6abb14f81 22-25
+docs/data-sources/api_key.md
+  s_3619712acba5d9::t_344bb6abb14f81 22-26
+docs/data-sources/usage_limits_policy.md
+  s_3619712acba5d9::t_344bb6abb14f81 22-25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "0e8358d063e09426e958d549687ce86e5ea171f6",
+  "prompts": {},
+  "sessions": {
+    "s_3619712acba5d9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5894fb06-be53-42b9-babc-eab06f78355e",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Rohit Agarwal <rohit@portkey.ai>"
+    }
+  }
+}

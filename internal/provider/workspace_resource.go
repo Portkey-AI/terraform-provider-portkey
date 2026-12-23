@@ -398,13 +398,17 @@ func (r *workspaceResource) Read(ctx context.Context, req resource.ReadRequest, 
 		// trigger icon management on the next Read cycle.
 	}
 
-	// Only set description if it's not empty - preserve null vs empty distinction
+	// The API reports an empty description for a workspace that has none, so
+	// null and "" in state are kept as they were (that is the user's own
+	// distinction). A non-empty description in state, though, is no longer true
+	// once the API says it is empty: it was cleared outside Terraform. Keeping
+	// the old value would hide that and, on Prisma AIRS, leave a plan that
+	// cannot be made to match.
 	if workspace.Description != "" {
 		state.Description = types.StringValue(workspace.Description)
-	} else if state.Description.IsUnknown() {
+	} else if state.Description.IsUnknown() || state.Description.ValueString() != "" {
 		state.Description = types.StringNull()
 	}
-	// Keep state.Description as-is if it was null and API returns empty
 
 	// Handle usage_limits from API
 	ulList, ulDiags := workspaceUsageLimitsToTerraformList(workspace.UsageLimits)
@@ -765,11 +769,19 @@ func (r *workspaceResource) ModifyPlan(ctx context.Context, req resource.ModifyP
 	if resp.Diagnostics.Append(req.State.Get(ctx, &state)...); resp.Diagnostics.HasError() {
 		return
 	}
+	// An imported workspace that already has an icon reports a name carrying the
+	// emoji prefix, and state keeps that name until icon management is opted in
+	// to. Opting in (configuring the icon) is not a rename, so compare the names
+	// without the icon the plan now declares.
+	stateName := state.Name
+	if !plan.Icon.IsNull() && !plan.Icon.IsUnknown() && plan.Icon.ValueString() != "" {
+		stateName = types.StringValue(stripIconPrefix(state.Name.ValueString(), plan.Icon.ValueString()))
+	}
 	for _, f := range []struct {
 		attr        string
 		plan, state types.String
 	}{
-		{"name", plan.Name, state.Name},
+		{"name", plan.Name, stateName},
 		{"description", plan.Description, state.Description},
 	} {
 		if f.plan.IsUnknown() || f.plan.ValueString() == f.state.ValueString() {

@@ -112,3 +112,5 @@ terraform import portkey_guardrail.example <guardrail-slug>
 # Prisma AIRS: a workspace-level guardrail needs the workspace UUID first
 terraform import portkey_guardrail.example <workspace-id>:<guardrail-slug>
 ```
+
+After importing, set `failOnError` explicitly in each check. The API reports `failOnError = true`, and a configuration that omits it would plan to remove it; applying that leaves the guardrail failing open. See [`failOnError`](#failonerror).

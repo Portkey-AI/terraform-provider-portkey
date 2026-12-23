@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/hashicorp/go-retryablehttp"
 )
 
 // tokenServer is a fake OAuth2 token endpoint that records what it was sent.
@@ -550,5 +552,96 @@ func TestNewClientWithConfig_ServiceAccountNeedsHTTPSAPIURL(t *testing.T) {
 	// A self-hosted Portkey gateway on plain http keeps working with an API key.
 	if _, err := NewClientWithConfig(ClientConfig{BaseURL: "http://gateway.internal:8787/v1", APIKey: "k"}); err != nil {
 		t.Errorf("API key mode must be unchanged: %v", err)
+	}
+}
+
+// redirectDowngradeSetup returns an https server that answers every request by
+// redirecting to a plain-http server, plus a counter of what the plain server
+// received and the credentials it saw.
+func redirectDowngradeSetup(t *testing.T) (secure *httptest.Server, plainHits *atomic.Int32, sawCredential *atomic.Bool) {
+	t.Helper()
+	plainHits, sawCredential = new(atomic.Int32), new(atomic.Bool)
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		plainHits.Add(1)
+		if r.Header.Get("Authorization") != "" || r.Header.Get("x-portkey-api-key") != "" {
+			sawCredential.Store(true)
+		}
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	t.Cleanup(plain.Close)
+	secure = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, plain.URL+r.URL.Path, http.StatusTemporaryRedirect)
+	}))
+	t.Cleanup(secure.Close)
+	return secure, plainHits, sawCredential
+}
+
+// trustTestServer makes the client accept the test server's certificate.
+func trustTestServer(t *testing.T, c *Client, srv *httptest.Server) {
+	t.Helper()
+	rt, ok := c.HTTPClient.Transport.(*retryablehttp.RoundTripper)
+	if !ok {
+		t.Fatalf("unexpected transport %T", c.HTTPClient.Transport)
+	}
+	rt.Client.HTTPClient.Transport = srv.Client().Transport
+}
+
+// Go resends Authorization on a same-host redirect, including from https to
+// http. With a service account that would put the access token on the wire in
+// clear text despite the https check on base_url, so the API client refuses.
+func TestDoRequest_ServiceAccountRefusesAnHTTPSToHTTPRedirect(t *testing.T) {
+	secure, plainHits, sawCredential := redirectDowngradeSetup(t)
+	tok := newTokenServer(t, 900, http.StatusOK)
+
+	c, err := NewClientWithConfig(ClientConfig{BaseURL: secure.URL, ClientID: "a", ClientSecret: "b", TSGID: "1", AuthURL: tok.URL, MaxRetries: new(int)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	trustTestServer(t, c, secure)
+
+	_, err = c.doRequest(context.Background(), http.MethodGet, "/secret-references", nil)
+	if err == nil || !strings.Contains(err.Error(), "refusing to follow a redirect from https to http") {
+		t.Fatalf("want the downgrade refused, got %v", err)
+	}
+	if plainHits.Load() != 0 || sawCredential.Load() {
+		t.Errorf("the plain-http server must receive nothing: hits=%d credential=%v", plainHits.Load(), sawCredential.Load())
+	}
+}
+
+// API key mode keeps the behaviour it has always had.
+func TestDoRequest_APIKeyModeStillFollowsRedirects(t *testing.T) {
+	secure, plainHits, _ := redirectDowngradeSetup(t)
+	c, err := NewClientWithConfig(ClientConfig{BaseURL: secure.URL, APIKey: "k"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	trustTestServer(t, c, secure)
+
+	if _, err := c.doRequest(context.Background(), http.MethodGet, "/secret-references", nil); err != nil {
+		t.Fatalf("API key mode must be unchanged: %v", err)
+	}
+	if plainHits.Load() != 1 {
+		t.Errorf("the redirect should have been followed once, got %d", plainHits.Load())
+	}
+}
+
+func TestRefuseHTTPSDowngrade(t *testing.T) {
+	req := func(raw string) *http.Request { r, _ := http.NewRequest(http.MethodGet, raw, nil); return r }
+	if err := refuseHTTPSDowngrade(req("https://b.example/x"), []*http.Request{req("https://a.example/x")}); err != nil {
+		t.Errorf("https to https must be allowed: %v", err)
+	}
+	if err := refuseHTTPSDowngrade(req("http://b.example/x"), []*http.Request{req("https://a.example/x")}); err == nil {
+		t.Error("https to http must be refused")
+	}
+	if err := refuseHTTPSDowngrade(req("http://127.0.0.1:2/x"), []*http.Request{req("http://127.0.0.1:1/x")}); err != nil {
+		t.Errorf("http to http (loopback test servers) must be allowed: %v", err)
+	}
+	// A chain that begins on https may never leave it, however many hops it takes.
+	via := []*http.Request{req("https://a.example/x"), req("https://b.example/x")}
+	if err := refuseHTTPSDowngrade(req("http://c.example/x"), via); err == nil {
+		t.Error("a downgrade later in the chain must be refused")
+	}
+	if err := refuseHTTPSDowngrade(req("https://z.example/x"), make([]*http.Request, 10)); err == nil {
+		t.Error("an endless chain must be stopped")
 	}
 }

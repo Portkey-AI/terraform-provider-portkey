@@ -157,11 +157,23 @@ func NewClientWithConfig(cfg ClientConfig) (*Client, error) {
 	// generic "giving up after N attempt(s)" message.
 	retryClient.ErrorHandler = retryablehttp.PassthroughErrorHandler
 
+	// Go resends Authorization on a same-host redirect, including from https to
+	// http, which would put the access token on the wire in clear text despite
+	// the https check on base_url. In service account mode a redirect may not
+	// leave https; API key mode keeps the behaviour it has always had. The
+	// inner client follows redirects itself, so it needs the check as well as
+	// the wrapper.
+	httpClient := retryClient.StandardClient()
+	if mode == ModeAIRS {
+		retryClient.HTTPClient.CheckRedirect = refuseHTTPSDowngrade
+		httpClient.CheckRedirect = refuseHTTPSDowngrade
+	}
+
 	return &Client{
 		BaseURL:    cfg.BaseURL,
 		APIKey:     cfg.APIKey,
 		Mode:       mode,
-		HTTPClient: retryClient.StandardClient(),
+		HTTPClient: httpClient,
 		auth:       auth,
 	}, nil
 }
@@ -3274,4 +3286,16 @@ func requireHTTPS(what, raw, sent string) error {
 		return nil
 	}
 	return fmt.Errorf("%s must use https (%s is sent to it); got %q", what, sent, u.Scheme+"://"+u.Host)
+}
+
+// refuseHTTPSDowngrade is an http.Client CheckRedirect that follows redirects
+// but never lets a request that started on https continue over plain http.
+func refuseHTTPSDowngrade(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	if len(via) > 0 && via[0].URL.Scheme == "https" && req.URL.Scheme != "https" {
+		return fmt.Errorf("refusing to follow a redirect from https to %s: the request carries an access token", req.URL.Scheme)
+	}
+	return nil
 }

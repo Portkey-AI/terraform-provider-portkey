@@ -1,0 +1,170 @@
+package provider
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
+	"github.com/portkey-ai/terraform-provider-portkey/internal/client"
+)
+
+// Prisma AIRS bodies, captured verbatim from the service.
+const (
+	airsBodyAB08        = `{"success":false,"data":{"message":"Resource not found. Please try again.","errorCode":"AB08","request_id":"r"}}`
+	airsBodyAB02        = `{"success":false,"data":{"message":"Invalid request. Please check and try again.","errorCode":"AB02","request_id":"r"}}`
+	airsBodyAB03        = `{"success":false,"data":{"message":"You do not have enough permissions to execute this request","errorCode":"AB03","request_id":"r"}}`
+	airsBodyAuthzDenied = `{"error":{"code":"AUTHZ_DENIED","message":"Access denied.","message_id":"m"}}`
+)
+
+// clientAnswering returns a client (AIRS or Portkey) whose API always answers
+// with the given status and body.
+func clientAnswering(t *testing.T, airs bool, status int, body string) *client.Client {
+	t.Helper()
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(api.Close)
+	cfg := client.ClientConfig{BaseURL: api.URL, MaxRetries: new(int)}
+	if airs {
+		token := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(`{"access_token":"t","expires_in":900}`))
+		}))
+		t.Cleanup(token.Close)
+		cfg.ClientID, cfg.ClientSecret, cfg.TSGID, cfg.AuthURL = "a", "b", "1", token.URL
+	} else {
+		cfg.APIKey = "k"
+	}
+	c, err := client.NewClientWithConfig(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+type readCase struct {
+	name  string
+	build func(c *client.Client) resource.Resource
+	attrs map[string]string
+}
+
+// readOutcome runs the resource's real Read and reports whether it removed
+// itself from state and whether it returned an error.
+func readOutcome(t *testing.T, c readCase, client *client.Client) (removed, errored bool) {
+	t.Helper()
+	r := c.build(client)
+	var sresp resource.SchemaResponse
+	r.Schema(context.Background(), resource.SchemaRequest{}, &sresp)
+	state := tfsdk.State{Schema: sresp.Schema, Raw: rawFor(t, sresp, c.attrs)}
+	resp := &resource.ReadResponse{State: state}
+	r.Read(context.Background(), resource.ReadRequest{State: state}, resp)
+	return resp.State.Raw.IsNull(), resp.Diagnostics.HasError()
+}
+
+// The migrated resources are the ones that decide, on every refresh, whether a
+// resource still exists. Getting this wrong makes Terraform forget a live
+// resource and plan to recreate it, so each is checked against the exact
+// responses Prisma AIRS gives for a missing resource, a permission problem and
+// a malformed request. They only had acceptance tests before, which do not run
+// in CI.
+func TestMigratedResources_ReadClassifiesAIRSResponses(t *testing.T) {
+	ws := testWorkspaceID
+	resources := []readCase{
+		{"mcp_integration", func(c *client.Client) resource.Resource { return &mcpIntegrationResource{client: c} },
+			map[string]string{"id": "m1", "name": "m"}},
+		{"mcp_integration_workspace_access", func(c *client.Client) resource.Resource { return &mcpIntegrationWorkspaceAccessResource{client: c} },
+			map[string]string{"id": "m1/" + ws, "mcp_integration_id": "m1", "workspace_id": ws}},
+		{"mcp_integration_capabilities", func(c *client.Client) resource.Resource { return &mcpIntegrationCapabilitiesResource{client: c} },
+			map[string]string{"id": "m1", "mcp_integration_id": "m1"}},
+		{"provider", func(c *client.Client) resource.Resource { return &providerResource{client: c} },
+			map[string]string{"id": "p1", "workspace_id": ws, "name": "p"}},
+		{"secret_reference", func(c *client.Client) resource.Resource { return &secretReferenceResource{client: c} },
+			map[string]string{"id": "s1", "slug": "s1", "name": "s"}},
+	}
+	responses := []struct {
+		name        string
+		status      int
+		body        string
+		wantRemoved bool
+	}{
+		{"404 AB08 means deleted: state is removed", 404, airsBodyAB08, true},
+		{"404 AB02 is a bad request: state is kept", 404, airsBodyAB02, false},
+		{"403 AB03 is a permission problem: state is kept", 403, airsBodyAB03, false},
+		{"403 gateway AUTHZ_DENIED: state is kept", 403, airsBodyAuthzDenied, false},
+		{"500 that mentions not found: state is kept", 500, `{"message":"upstream route not found"}`, false},
+		{"400 that mentions not found: state is kept", 400, `{"data":{"message":"workspace not found","errorCode":"AB01"}}`, false},
+	}
+	for _, res := range resources {
+		for _, rsp := range responses {
+			t.Run(res.name+"/"+rsp.name, func(t *testing.T) {
+				removed, errored := readOutcome(t, res, clientAnswering(t, true, rsp.status, rsp.body))
+				if removed != rsp.wantRemoved {
+					t.Errorf("removed from state = %v, want %v", removed, rsp.wantRemoved)
+				}
+				if errored == rsp.wantRemoved {
+					t.Errorf("returned an error = %v, want %v", errored, !rsp.wantRemoved)
+				}
+			})
+		}
+	}
+}
+
+// The workspace-access resource also looks the workspace up in a list; finding
+// nothing there is a real "gone", in either mode.
+func TestMcpWorkspaceAccess_ReadRemovesStateWhenWorkspaceIsNotInTheList(t *testing.T) {
+	c := readCase{"mcp_integration_workspace_access", func(c *client.Client) resource.Resource { return &mcpIntegrationWorkspaceAccessResource{client: c} },
+		map[string]string{"id": "m1/w1", "mcp_integration_id": "m1", "workspace_id": "w1"}}
+	for _, airs := range []bool{true, false} {
+		removed, errored := readOutcome(t, c, clientAnswering(t, airs, 200, `{"workspaces":[{"id":"someone-else"}]}`))
+		if !removed || errored {
+			t.Errorf("airs=%v: removed=%v errored=%v, want removed without an error", airs, removed, errored)
+		}
+	}
+}
+
+// Prompt collections do not exist on AIRS, so this resource is checked in
+// Portkey mode: a strict 404 removes it, a 403 must not.
+func TestPromptCollection_ReadUsesStrict404OnPortkey(t *testing.T) {
+	c := readCase{"prompt_collection", func(c *client.Client) resource.Resource { return &promptCollectionResource{client: c} },
+		map[string]string{"id": "c1", "name": "c"}}
+	if removed, errored := readOutcome(t, c, clientAnswering(t, false, 404, `{"errorCode":"AB08"}`)); !removed || errored {
+		t.Errorf("404: removed=%v errored=%v, want removed", removed, errored)
+	}
+	if removed, errored := readOutcome(t, c, clientAnswering(t, false, 403, airsBodyAB03)); removed || !errored {
+		t.Errorf("403: removed=%v errored=%v, want kept with an error", removed, errored)
+	}
+}
+
+// IsGone's Portkey leniency is used by the access resources; on AIRS a failed
+// write must not be swallowed as "already deleted" because its body mentions
+// "not found".
+func TestAccessResources_DeleteDoesNotSwallowAIRSErrors(t *testing.T) {
+	ws := testWorkspaceID
+	cases := []struct {
+		name  string
+		build func(c *client.Client) resource.Resource
+		attrs map[string]string
+	}{
+		{"integration_workspace_access", func(c *client.Client) resource.Resource { return &integrationWorkspaceAccessResource{client: c} },
+			map[string]string{"id": "int/" + ws, "integration_id": "int", "workspace_id": ws}},
+		{"integration_model_access", func(c *client.Client) resource.Resource { return &integrationModelAccessResource{client: c} },
+			map[string]string{"id": "int/m", "integration_id": "int", "model_slug": "m"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := clientAnswering(t, true, 400, `{"data":{"message":"workspace not found","errorCode":"AB01"}}`)
+			r := tc.build(c)
+			var sresp resource.SchemaResponse
+			r.Schema(context.Background(), resource.SchemaRequest{}, &sresp)
+			state := tfsdk.State{Schema: sresp.Schema, Raw: rawFor(t, sresp, tc.attrs)}
+			resp := &resource.DeleteResponse{State: state}
+			r.Delete(context.Background(), resource.DeleteRequest{State: state}, resp)
+			if !resp.Diagnostics.HasError() {
+				t.Error("a 400 whose body mentions 'not found' must be reported, not swallowed")
+			}
+		})
+	}
+}

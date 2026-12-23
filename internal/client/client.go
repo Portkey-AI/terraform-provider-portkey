@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -36,7 +37,10 @@ const (
 type Client struct {
 	BaseURL    string
 	APIKey     string
+	Mode       Mode
 	HTTPClient *http.Client
+
+	auth authenticator
 }
 
 // ClientConfig controls how the Portkey API client connects and retries.
@@ -47,10 +51,18 @@ type Client struct {
 //
 // Named ClientConfig (rather than Config) to avoid collision with the
 // existing Config type representing Portkey gateway configurations.
+//
+// Authentication: set APIKey (Portkey), or ClientID, ClientSecret and TSGID
+// (Prisma AIRS service account), but not both. AuthURL overrides the token
+// endpoint for non-production Prisma AIRS environments.
 type ClientConfig struct {
-	BaseURL    string
-	APIKey     string
-	MaxRetries *int
+	BaseURL      string
+	APIKey       string
+	ClientID     string
+	ClientSecret string
+	TSGID        string
+	AuthURL      string
+	MaxRetries   *int
 }
 
 // NewClient creates a new Portkey API client with default retry settings.
@@ -74,7 +86,37 @@ func NewClientWithConfig(cfg ClientConfig) (*Client, error) {
 	if cfg.BaseURL == "" {
 		return nil, fmt.Errorf("base URL cannot be empty")
 	}
-	if cfg.APIKey == "" {
+
+	var (
+		mode Mode
+		auth authenticator
+	)
+	hasSA := cfg.ClientID != "" || cfg.ClientSecret != "" || cfg.TSGID != ""
+	switch {
+	case cfg.APIKey != "" && hasSA:
+		return nil, fmt.Errorf("set either an API key or service account credentials (client ID, client secret, TSG ID), not both")
+	case cfg.APIKey != "":
+		mode, auth = ModePortkey, apiKeyAuth{key: cfg.APIKey}
+	case hasSA:
+		if cfg.ClientID == "" || cfg.ClientSecret == "" || cfg.TSGID == "" {
+			return nil, fmt.Errorf("service account auth requires client ID, client secret and TSG ID")
+		}
+		authURL := cfg.AuthURL
+		if authURL == "" {
+			authURL = DefaultAIRSAuthURL
+		}
+		if err := requireHTTPS("auth_url", authURL, "the client secret"); err != nil {
+			return nil, err
+		}
+		// The access token goes to the API on every request, so the API URL needs
+		// the same protection as the token endpoint. API key mode is unchanged:
+		// self-hosted Portkey gateways may legitimately use plain http.
+		if err := requireHTTPS("base_url", cfg.BaseURL, "the access token"); err != nil {
+			return nil, err
+		}
+		mode = ModeAIRS
+		auth = newServiceAccountAuth(cfg.ClientID, cfg.ClientSecret, cfg.TSGID, authURL)
+	default:
 		return nil, fmt.Errorf("API key cannot be empty")
 	}
 
@@ -91,6 +133,10 @@ func NewClientWithConfig(cfg ClientConfig) (*Client, error) {
 	retryClient.RetryWaitMin = defaultRetryWaitMin
 	retryClient.RetryWaitMax = defaultRetryWaitMax
 	retryClient.HTTPClient.Timeout = defaultRequestTimeout
+	// The request is built once, so a retry would resend the credential it was
+	// first given. With an access token that can expire between attempts (slow
+	// attempts plus backoff can outlast the refresh margin), apply it again.
+	retryClient.PrepareRetry = func(req *http.Request) error { return auth.apply(req.Context(), req) }
 	// Silence retryablehttp's default stderr logger; retry visibility
 	// is provided by RequestLogHook below, which uses each request's
 	// context for tflog so messages appear under TF_LOG=DEBUG with the
@@ -111,10 +157,24 @@ func NewClientWithConfig(cfg ClientConfig) (*Client, error) {
 	// generic "giving up after N attempt(s)" message.
 	retryClient.ErrorHandler = retryablehttp.PassthroughErrorHandler
 
+	// Go resends Authorization on a same-host redirect, including from https to
+	// http, which would put the access token on the wire in clear text despite
+	// the https check on base_url. In service account mode a redirect may not
+	// leave https; API key mode keeps the behaviour it has always had. The
+	// inner client follows redirects itself, so it needs the check as well as
+	// the wrapper.
+	httpClient := retryClient.StandardClient()
+	if mode == ModeAIRS {
+		retryClient.HTTPClient.CheckRedirect = refuseHTTPSDowngrade
+		httpClient.CheckRedirect = refuseHTTPSDowngrade
+	}
+
 	return &Client{
 		BaseURL:    cfg.BaseURL,
 		APIKey:     cfg.APIKey,
-		HTTPClient: retryClient.StandardClient(),
+		Mode:       mode,
+		HTTPClient: httpClient,
+		auth:       auth,
 	}, nil
 }
 
@@ -172,7 +232,14 @@ func (c *Client) doRequest(ctx context.Context, method, path string, body interf
 	}
 
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("x-portkey-api-key", c.APIKey)
+	auth := c.auth
+	if auth == nil {
+		// Clients built without NewClientWithConfig (e.g. struct literals in tests).
+		auth = apiKeyAuth{key: c.APIKey}
+	}
+	if err := auth.apply(ctx, req); err != nil {
+		return nil, err
+	}
 
 	resp, err := c.HTTPClient.Do(req)
 	if err != nil {
@@ -3201,4 +3268,34 @@ func (c *Client) ListScimWorkspaceMappings(ctx context.Context, opts ListScimWor
 func (c *Client) DeleteScimWorkspaceMapping(ctx context.Context, id string) error {
 	_, err := c.doRequest(ctx, http.MethodDelete, c.scimWorkspacesURL("/"+id), nil)
 	return err
+}
+
+// requireHTTPS checks that a URL that will receive credentials is https. Plain
+// http is allowed only for loopback addresses, which keeps local test servers
+// working. what names the setting in the error ("auth_url", "base_url").
+func requireHTTPS(what, raw, sent string) error {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return fmt.Errorf("%s %q is not a valid URL", what, raw)
+	}
+	if u.Scheme == "https" {
+		return nil
+	}
+	host := u.Hostname()
+	if u.Scheme == "http" && (host == "localhost" || net.ParseIP(host).IsLoopback()) {
+		return nil
+	}
+	return fmt.Errorf("%s must use https (%s is sent to it); got %q", what, sent, u.Scheme+"://"+u.Host)
+}
+
+// refuseHTTPSDowngrade is an http.Client CheckRedirect that follows redirects
+// but never lets a request that started on https continue over plain http.
+func refuseHTTPSDowngrade(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	if len(via) > 0 && via[0].URL.Scheme == "https" && req.URL.Scheme != "https" {
+		return fmt.Errorf("refusing to follow a redirect from https to %s: the request carries an access token", req.URL.Scheme)
+	}
+	return nil
 }

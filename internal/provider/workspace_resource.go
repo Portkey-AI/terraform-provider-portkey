@@ -590,28 +590,32 @@ func (r *workspaceResource) Update(ctx context.Context, req resource.UpdateReque
 func (r *workspaceResource) deleteDependentResources(ctx context.Context, workspaceID string) error {
 	var errs []string
 
-	// 1. Delete Prompts
-	tflog.Debug(ctx, "Deleting dependent prompts", map[string]interface{}{"workspace_id": workspaceID})
-	prompts, err := r.client.ListAllPrompts(ctx, workspaceID)
-	if err != nil {
-		errs = append(errs, fmt.Sprintf("failed to list prompts: %s", err))
-	} else {
-		for _, p := range prompts {
-			if err := r.client.DeletePrompt(ctx, p.ID); err != nil {
-				errs = append(errs, fmt.Sprintf("failed to delete prompt %q (id=%s): %s", p.Name, p.ID, err))
+	// Prompts and prompt partials do not exist on Prisma AIRS (their routes are
+	// unsupported), so listing them there is an error, not an empty list.
+	if r.client.Mode != client.ModeAIRS {
+		// 1. Delete Prompts
+		tflog.Debug(ctx, "Deleting dependent prompts", map[string]interface{}{"workspace_id": workspaceID})
+		prompts, err := r.client.ListAllPrompts(ctx, workspaceID)
+		if err != nil {
+			errs = append(errs, fmt.Sprintf("failed to list prompts: %s", err))
+		} else {
+			for _, p := range prompts {
+				if err := r.client.DeletePrompt(ctx, p.ID); err != nil {
+					errs = append(errs, fmt.Sprintf("failed to delete prompt %q (id=%s): %s", p.Name, p.ID, err))
+				}
 			}
 		}
-	}
 
-	// 2. Delete Prompt Partials
-	tflog.Debug(ctx, "Deleting dependent prompt partials", map[string]interface{}{"workspace_id": workspaceID})
-	partials, err := r.client.ListPromptPartials(ctx, workspaceID)
-	if err != nil {
-		errs = append(errs, fmt.Sprintf("failed to list prompt partials: %s", err))
-	} else {
-		for _, pp := range partials {
-			if err := r.client.DeletePromptPartial(ctx, pp.ID); err != nil {
-				errs = append(errs, fmt.Sprintf("failed to delete prompt partial %q (id=%s): %s", pp.Name, pp.ID, err))
+		// 2. Delete Prompt Partials
+		tflog.Debug(ctx, "Deleting dependent prompt partials", map[string]interface{}{"workspace_id": workspaceID})
+		partials, err := r.client.ListPromptPartials(ctx, workspaceID)
+		if err != nil {
+			errs = append(errs, fmt.Sprintf("failed to list prompt partials: %s", err))
+		} else {
+			for _, pp := range partials {
+				if err := r.client.DeletePromptPartial(ctx, pp.ID); err != nil {
+					errs = append(errs, fmt.Sprintf("failed to delete prompt partial %q (id=%s): %s", pp.Name, pp.ID, err))
+				}
 			}
 		}
 	}

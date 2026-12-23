@@ -103,3 +103,18 @@ terraform import portkey_api_key.example 6f1c2d3e-0000-4000-8000-000000000000:se
 
 Using the bare form where the workspace is required fails with the format to use. With a Portkey API key the bare form
 is unchanged.
+
+### After importing
+
+Importing reads the object as the API reports it, which differs from how you would normally write it in two cases.
+Run `terraform plan` after an import and expect this:
+
+- **`portkey_guardrail`: set `failOnError` in each check.** The API reports `failOnError = true` on every check, and a
+  configuration that leaves it out would plan to remove it. Applying that stores nothing, and the guardrail then reads
+  back as `false`, which fails open. Write `failOnError = true` (or the value you want) in each check before applying.
+- **`portkey_integration`: ignore `ai_provider_id` and expect `key`.** The API reports the provider as a UUID where the
+  configuration says its name (`openai`), which would force a replacement; add
+  `lifecycle { ignore_changes = [ai_provider_id] }`. The API never returns the secret `key`, so the plan also shows it
+  being set; that is an in-place update.
+
+Workspaces, configs, both policy types and API keys adopt with no changes.

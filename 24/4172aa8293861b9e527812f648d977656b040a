@@ -1,0 +1,23 @@
+internal/provider/workspace_airs_test.go
+  s_3619712acba5d9::t_38c73f4412dfef 352-385
+internal/provider/workspace_resource.go
+  s_3619712acba5d9::t_38c73f4412dfef 775-777,779
+CHANGELOG.md
+  s_3619712acba5d9::t_9afed093a250d2 15,18,20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "244172aa8293861b9e527812f648d977656b040a",
+  "prompts": {},
+  "sessions": {
+    "s_3619712acba5d9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5894fb06-be53-42b9-babc-eab06f78355e",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Rohit Agarwal <rohit@portkey.ai>"
+    }
+  }
+}

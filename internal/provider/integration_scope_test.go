@@ -40,8 +40,11 @@ func airsServing(t *testing.T, route func(r *http.Request) (int, string)) (*clie
 }
 
 // A workspace-level integration also has model configuration, read from and
-// written to /integrations/{slug}/models. Those calls must carry the workspace
-// too; otherwise they go to the organisation API, which has no such integration.
+// written to /integrations/{slug}/models. Those calls carry the workspace like
+// every other call the resource makes, so they go to the workspace API. (The
+// organisation API also finds such an integration by slug when the service
+// account has tenant-level access, but a service account limited to a workspace may
+// need the workspace routes.)
 func TestIntegrationResource_ReadScopesTheModelsCallToTheWorkspace(t *testing.T) {
 	ws := testWorkspaceID
 	c, requests := airsServing(t, func(r *http.Request) (int, string) {

@@ -10,7 +10,7 @@ description: |-
 
 Manages model access for a Portkey integration. Enables or disables specific models for an integration, optionally with custom pricing.
 
-~> **Prisma AIRS:** this resource works with organisation-level integrations only. It has no `workspace_id`, so for an integration created inside a workspace (`portkey_integration` with `workspace_id` set) its requests go to the organisation API, which does not have that integration. For a workspace-level integration, `portkey_integration` itself only controls whether all models are enabled (`allow_all_models`).
+~> **Prisma AIRS:** this resource has no `workspace_id`, so it addresses the integration by slug through the organisation API. That also finds workspace-level integrations (`portkey_integration` with `workspace_id` set): reading, adding and removing model settings was checked directly against the API for one, using a service account with tenant-level access. A service account limited to a single workspace has not been tested and is not supported.
 
 ## Example Usage
 

@@ -1,0 +1,203 @@
+internal/client/auth_test.go
+  s_3619712acba5d9::t_8abc4c8e276c66 555-645
+  s_3619712acba5d9::t_cae6cceb846fae 197,205
+  s_3619712acba5d9::t_aa864589f4095c 107-111,115-116,120-123,178-182,212-241,243-250,252-277,279-299,301-317,319-337,338-353,355-382,384-419
+  s_3619712acba5d9::t_38eeea10e7e5e4 242
+  s_3619712acba5d9::t_ef9d85521f0dc3 51,79,105,132,251,278,300,318,354,383,489,517,835-931
+  s_3619712acba5d9::t_3cb15941a352c0 646
+  s_3619712acba5d9::t_e9c3d6eab46074 677
+  s_3619712acba5d9::t_e2f47967d43c05 713,749,778,816,834
+  s_3619712acba5d9::t_c834955405f1af 932-1037
+  s_3619712acba5d9::t_467ead374eccce 1199-1251
+internal/client/client.go
+  s_3619712acba5d9::t_a15bb410b4705d 3447
+  s_3619712acba5d9::t_1515e1397700b2 160-171,176,3436-3446
+  s_3619712acba5d9::t_7163fee2814ae8 310-312,1196,1200-1204,1206-1214
+  s_3619712acba5d9::t_1a8c201b38d520 307-309
+  s_3619712acba5d9::t_ffde98352e34b5 955-957,1197-1199,1205,2066-2068,2943-2945
+  s_3619712acba5d9::t_afff18cf667834 10,123-124,3418,3423-3424,3426-3433,3435
+  s_3619712acba5d9::t_8e37eb1f57b12a 221-235,237-238,244-246,257-273,2599,2610,2733,3109
+  s_3619712acba5d9::t_34905325b5c22b 2590-2598
+  s_3619712acba5d9::t_ef9d85521f0dc3 90-97,126
+  s_3619712acba5d9::t_c834955405f1af 994,1010-1018,1021,1024
+internal/provider/workspace_cascade_test.go
+  s_3619712acba5d9::t_d3003612e7daf9 1-78
+docs/resources/integration_model_access.md
+  s_3619712acba5d9::t_6da12b4bc8c822 14
+internal/provider/workspace_resource.go
+  s_3619712acba5d9::t_d3003612e7daf9 613-625,629-638
+  s_3619712acba5d9::t_12c0dcc23001ad 650,663
+  s_3619712acba5d9::t_c834955405f1af 222-223,753-760,789-796,801
+  s_3619712acba5d9::t_998c61edaf7900 401-406,409,772-774,778,780-781,786
+  s_3619712acba5d9::t_38c73f4412dfef 775-777,779
+docs/resources/mcp_integration_capabilities.md
+  s_3619712acba5d9::t_6da12b4bc8c822 14
+internal/provider/api_key_resource.go
+  s_3619712acba5d9::t_51f56abec57089 854,1044,1466,1658,1687,1725
+  s_3619712acba5d9::t_6c8392b135e446 1737-1738
+internal/provider/guardrail_resource.go
+  s_3619712acba5d9::t_51f56abec57089 180,219,301,339
+  s_3619712acba5d9::t_c355ad6bf1c42b 170
+  s_3619712acba5d9::t_6c8392b135e446 351-352
+  s_3619712acba5d9::t_c834955405f1af 417-424,464,471,483-489
+internal/provider/provider_resource.go
+  s_3619712acba5d9::t_51f56abec57089 172,211,282,316
+internal/provider/scope.go
+  s_3619712acba5d9::t_51f56abec57089 1-4,7,12-26
+  s_3619712acba5d9::t_6c8392b135e446 5-6,27-85
+  s_3619712acba5d9::t_a8414ea5d4cca0 9-10
+  s_3619712acba5d9::t_c834955405f1af 11,99-138
+internal/provider/usage_limits_policy_resource.go
+  s_3619712acba5d9::t_51f56abec57089 254,293,379,417
+  s_3619712acba5d9::t_6c8392b135e446 429-430
+internal/client/routes_test.go
+  s_3619712acba5d9::t_ae29de216d0229 1-5,7-32,7-9,11-32,38-82,84-97,152-169
+  s_3619712acba5d9::t_89d761b271c8a9 6
+  s_3619712acba5d9::t_aca15b4bd8327d 33-37,83,98-128,130-151
+  s_3619712acba5d9::t_8176d7190b0c83 129
+internal/provider/config_resource.go
+  s_3619712acba5d9::t_51f56abec57089 187,232,343,353,393
+  s_3619712acba5d9::t_6c8392b135e446 405-406
+internal/provider/rate_limits_policy_resource.go
+  s_3619712acba5d9::t_51f56abec57089 195,234,301,339
+  s_3619712acba5d9::t_6c8392b135e446 351-352
+internal/client/routes.go
+  s_3619712acba5d9::t_a23c04626e3b23 1-71,75-79,81-91,97-116,118-121,123-124,131,134,136-157,161-167,171-185
+  s_3619712acba5d9::t_67f24df9c171cc 117,132
+  s_3619712acba5d9::t_8176d7190b0c83 80
+  s_3619712acba5d9::t_1a8c201b38d520 72-74,92-96,122,125-130,133,135,158-160,168-170
+internal/provider/scope_propagation_test.go
+  s_3619712acba5d9::t_a0240f2500910b 1-151
+internal/provider/mcp_integration_resource.go
+  s_3619712acba5d9::t_12c0dcc23001ad 222,246,304,335
+  s_3619712acba5d9::t_6c8392b135e446 350-351
+internal/provider/integration_resource.go
+  s_3619712acba5d9::t_12c0dcc23001ad 337,433,622,703
+  s_3619712acba5d9::t_6c8392b135e446 715-716
+  s_3619712acba5d9::t_a1fc9b87b5ad77 392,403,487,638,675
+internal/client/routing_wiring_test.go
+  s_3619712acba5d9::t_968c98ac0b4cd9 1-176
+internal/provider/provider_auth_test.go
+  s_3619712acba5d9::t_e148c72a6f593e 346
+  s_3619712acba5d9::t_0523aa3e0a56b6 22-26,31-33,48-50,61-69,133-135,182-194,196,198-204,209-217,219-264,266,269-271,285-345,347-388,390-410
+  s_3619712acba5d9::t_0f4ff6ba5d3f60 21
+internal/provider/provider.go
+  s_3619712acba5d9::t_6bd4804692041d 5-7,10,293,312-313,335-336,404-405,408-414
+  s_3619712acba5d9::t_0523aa3e0a56b6 406-407
+  s_3619712acba5d9::t_681817b592b4cc 125-133,135,211,214,268-287,314-329
+  s_3619712acba5d9::t_a18fd0fafa8e99 86,415
+  s_3619712acba5d9::t_c834955405f1af 94
+internal/client/auth.go
+  s_3619712acba5d9::t_5d30d4f249413f 25,73-74,130,223-225,227-228,235-236,239-242,246-273,279-286
+  s_3619712acba5d9::t_ef9d85521f0dc3 64-65,85,137-142,145-153,155-161,168-173,185,196,212,226,229,237-238,243
+  s_3619712acba5d9::t_76e7488f3d3459 37-39,66-67,76-82,86-90,104-105,107-108,143-144,154,162-167,202-211,216,301-319
+  s_3619712acba5d9::t_43aa809d732d3e 202-211,216,311-318
+  s_3619712acba5d9::t_62838152eb9db0 319
+docs/resources/usage_limits_policy.md
+  s_3619712acba5d9::t_f188190f10bb38 40-51
+docs/resources/api_key.md
+  s_3619712acba5d9::t_f188190f10bb38 244-255
+docs/resources/config.md
+  s_3619712acba5d9::t_f188190f10bb38 36-47
+docs/resources/mcp_integration.md
+  s_3619712acba5d9::t_f188190f10bb38 87-89
+docs/resources/rate_limits_policy.md
+  s_3619712acba5d9::t_f188190f10bb38 37-48
+docs/resources/integration.md
+  s_3619712acba5d9::t_f188190f10bb38 220-231
+  s_3619712acba5d9::t_0991f9dfe3f6b2 232-233
+docs/resources/guardrail.md
+  s_3619712acba5d9::t_f188190f10bb38 103-114
+  s_3619712acba5d9::t_c834955405f1af 78-79,81
+  s_3619712acba5d9::t_bd6b75ad71ea25 115-116
+internal/provider/integration_scope_test.go
+  s_3619712acba5d9::t_d8668b3013e6ae 1-42,48-93
+internal/provider/import_scope_test.go
+  s_3619712acba5d9::t_d6f72d4743ab78 1-128
+internal/client/errors_test.go
+  s_3619712acba5d9::t_9ca9b31272b51d 17-22,34-36,79-88,94
+  s_3619712acba5d9::t_23248819ed8a1d 13-15,112-116,121-124,130-175
+  s_3619712acba5d9::t_1cb7e65170986e 9,176-229
+  s_3619712acba5d9::t_a1c437b9147f3a 230
+internal/provider/not_found_handling_test.go
+  s_3619712acba5d9::t_44f50d8375f371 1-6,8-67,84-103,104,106-144,167-168,173,193-195,255-258
+  s_3619712acba5d9::t_eef6ab49fa73f7 7,145-166,169-172,174-192,196-254
+  s_3619712acba5d9::t_c834955405f1af 68-83,105,259-288
+internal/provider/integration_model_access_resource.go
+  s_3619712acba5d9::t_5f6ce517fd13d7 276,361,376,395
+internal/provider/integration_workspace_access_resource.go
+  s_3619712acba5d9::t_1be700550a610a 241,342,361
+internal/provider/mcp_integration_workspace_access_resource.go
+  s_3619712acba5d9::t_6b380824691704 155,224,243
+docs/data-sources/guardrail.md
+  s_3619712acba5d9::t_c834955405f1af 24
+internal/provider/airs_support_test.go
+  s_3619712acba5d9::t_c834955405f1af 13-18,28-61,77,94,118-122,127-143
+docs/index.md
+  s_3619712acba5d9::t_c834955405f1af 22,26
+internal/provider/api_key_data_source.go
+  s_3619712acba5d9::t_c834955405f1af 76,85,206,209,311-312
+docs/data-sources/rate_limits_policy.md
+  s_3619712acba5d9::t_c834955405f1af 24
+internal/client/list_integrations_test.go
+  s_3619712acba5d9::t_c834955405f1af 1-77,84-116
+internal/provider/config_data_source.go
+  s_3619712acba5d9::t_c834955405f1af 71,127
+docs/data-sources/usage_limits_policy.md
+  s_3619712acba5d9::t_c834955405f1af 24
+docs/data-sources/config.md
+  s_3619712acba5d9::t_c834955405f1af 24
+internal/provider/idempotency_test.go
+  s_3619712acba5d9::t_c834955405f1af 525-574
+docs/guides/prisma-airs.md
+  s_3619712acba5d9::t_c834955405f1af 74-77,82-84
+  s_3619712acba5d9::t_34e41a9056409a 85-105
+  s_3619712acba5d9::t_1344929da17870 31
+  s_3619712acba5d9::t_56b24148748793 106-120
+  s_3619712acba5d9::t_893a1de3af8290 48-49
+internal/provider/workspace_airs_test.go
+  s_3619712acba5d9::t_c834955405f1af 144,146-147,149-151,153-167,171-182,184-185,187-205,208-228
+  s_3619712acba5d9::t_8d6644ec93dd7e 256-351
+  s_3619712acba5d9::t_907e46bf9b6ea9 10-12
+  s_3619712acba5d9::t_38c73f4412dfef 352-385
+internal/provider/data_source_scope_test.go
+  s_3619712acba5d9::t_c834955405f1af 1-169
+internal/provider/rate_limits_policy_data_source.go
+  s_3619712acba5d9::t_c834955405f1af 64,132
+internal/provider/usage_limits_policy_data_source.go
+  s_3619712acba5d9::t_c834955405f1af 67,147
+internal/provider/guardrail_data_source.go
+  s_3619712acba5d9::t_c834955405f1af 67,127
+CHANGELOG.md
+  s_3619712acba5d9::t_c834955405f1af 12,24,26
+  s_3619712acba5d9::t_34e41a9056409a 14
+  s_3619712acba5d9::t_51f0370281eb99 11
+  s_3619712acba5d9::t_893a1de3af8290 19,21-22
+  s_3619712acba5d9::t_9afed093a250d2 15,18,20
+docs/data-sources/api_key.md
+  s_3619712acba5d9::t_c834955405f1af 24-25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "113b780f2b21243eb6b6327f6e45751e08d89b3f",
+  "prompts": {},
+  "sessions": {
+    "s_3619712acba5d9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5894fb06-be53-42b9-babc-eab06f78355e",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Rohit Agarwal <rohit@portkey.ai>"
+    },
+    "s_a77e794d67e217": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8a6eb076-c130-47fe-b350-a7824d25020b",
+        "model": "gemini-4-neon"
+      },
+      "human_author": "Rohit Agarwal <rohit@portkey.ai>"
+    }
+  }
+}

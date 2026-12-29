@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0-rc1] - 2026-12-29
+
+Prerelease: adds Prisma AIRS support. Please try it and report problems before 0.5.0.
+
 ### Added
 - **Prisma AIRS support** — authenticate with a Strata Cloud Manager service account (`client_id`, `client_secret`, `tsg_id`, optional `auth_url`; env `PORTKEY_CLIENT_ID`, `PORTKEY_CLIENT_SECRET`, `PORTKEY_TSG_ID`, `PORTKEY_AUTH_URL`) instead of an API key. Tokens are fetched, cached and refreshed automatically, and bad credentials fail at provider configure time. Requests are routed to the Prisma AIRS admin and workspace APIs. Resources the Prisma AIRS Admin API does not expose (users, invites, workspace members, prompts, prompt partials and collections, organisation defaults, SCIM mappings) fail at plan time with a clear message. In this mode `auth_url` and `base_url` must use https (loopback excepted), the token request does not follow redirects, and the access token is re-applied before each retry of an API call. See `docs/guides/prisma-airs.md`.
 - `workspace_id` (and `sub_type` for `portkey_api_key`) can be set with Prisma AIRS authentication on the by-ID `config`, `guardrail`, `usage_limits_policy`, `rate_limits_policy` and `api_key` data sources; required with Prisma AIRS authentication, except for `portkey_guardrail`, where leaving it unset reads an organisation-level guardrail. They cannot be set with a Portkey API key.
@@ -420,7 +424,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Workspace deletion may be blocked by existing resources
 - Prompt template updates create new versions (use makeDefault to promote)
 
-[Unreleased]: https://github.com/Portkey-AI/terraform-provider-portkey/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/Portkey-AI/terraform-provider-portkey/compare/v0.5.0-rc1...HEAD
+[0.5.0-rc1]: https://github.com/Portkey-AI/terraform-provider-portkey/compare/v0.4.0...v0.5.0-rc1
 [0.4.0]: https://github.com/Portkey-AI/terraform-provider-portkey/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Portkey-AI/terraform-provider-portkey/compare/v0.2.34...v0.3.0
 [0.2.34]: https://github.com/Portkey-AI/terraform-provider-portkey/compare/v0.2.33...v0.2.34

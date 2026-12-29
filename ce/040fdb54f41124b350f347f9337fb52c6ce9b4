@@ -1,0 +1,29 @@
+internal/provider/data_source_scope_test.go
+  s_3619712acba5d9::t_84d5764c35bf96 227-230,233-234
+  s_3619712acba5d9::t_db4ed64a61488b 241-248
+internal/provider/scope.go
+  s_3619712acba5d9::t_851855bd501e6b 117
+  s_3619712acba5d9::t_84d5764c35bf96 114-116,118
+internal/provider/workspace_airs_test.go
+  s_3619712acba5d9::t_db4ed64a61488b 164-165,267-268,273-284,286,294-295,298,301,304,307,309-316
+  s_3619712acba5d9::t_1cd9c68bfb458b 157-163
+internal/provider/workspace_resource.go
+  s_3619712acba5d9::t_db4ed64a61488b 775-778,782-784,786-787
+  s_3619712acba5d9::t_77071303c1671f 785
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "ce040fdb54f41124b350f347f9337fb52c6ce9b4",
+  "prompts": {},
+  "sessions": {
+    "s_3619712acba5d9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5894fb06-be53-42b9-babc-eab06f78355e",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Rohit Agarwal <rohit@portkey.ai>"
+    }
+  }
+}

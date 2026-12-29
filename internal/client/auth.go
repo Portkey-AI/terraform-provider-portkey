@@ -119,11 +119,18 @@ func (a *serviceAccountAuth) apply(ctx context.Context, req *http.Request) error
 }
 
 func (a *serviceAccountAuth) accessToken(ctx context.Context) (string, error) {
-	// Wait our turn, but give up if our own context ends first.
+	// Wait our turn, but give up if our own context ends first. A free slot is
+	// taken without looking at the context: select chooses at random when both
+	// are ready, which would make a cancelled caller sometimes leave and
+	// sometimes proceed.
 	select {
 	case a.sem <- struct{}{}:
-	case <-ctx.Done():
-		return "", ctx.Err()
+	default:
+		select {
+		case a.sem <- struct{}{}:
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
 	}
 	defer func() { <-a.sem }()
 

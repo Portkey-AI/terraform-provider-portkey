@@ -233,6 +233,11 @@ func (r *rateLimitsPolicyResource) Read(ctx context.Context, req resource.ReadRe
 	// Get refreshed policy value from Portkey
 	policy, err := r.client.GetRateLimitsPolicy(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.ID.ValueString())
 	if err != nil {
+		// Deleted outside Terraform: drop it from state so the next plan recreates it.
+		if client.IsMissing(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError(
 			"Error Reading Portkey Rate Limits Policy",
 			"Could not read policy ID "+state.ID.ValueString()+": "+err.Error(),

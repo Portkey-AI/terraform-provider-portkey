@@ -64,7 +64,8 @@ func (d *guardrailDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 				Computed:    true,
 			},
 			"workspace_id": schema.StringAttribute{
-				Description: "Workspace ID the guardrail belongs to.",
+				Description: "Workspace ID the guardrail belongs to. With Prisma AIRS authentication, set this to look up a workspace-level guardrail (use the workspace UUID); leave it unset to look up an organisation-level guardrail. Not used, and cannot be set, with a Portkey API key.",
+				Optional:    true,
 				Computed:    true,
 			},
 			"checks": schema.StringAttribute{
@@ -123,7 +124,11 @@ func (d *guardrailDataSource) Read(ctx context.Context, req datasource.ReadReque
 		return
 	}
 
-	guardrail, err := d.client.GetGuardrail(ctx, state.Slug.ValueString())
+	if !checkDataSourceScope(d.client, "portkey_guardrail", state.WorkspaceID, nil, false, &resp.Diagnostics) {
+		return
+	}
+	configWorkspaceID := state.WorkspaceID
+	guardrail, err := d.client.GetGuardrail(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.Slug.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Unable to Read Portkey Guardrail",
@@ -162,6 +167,10 @@ func (d *guardrailDataSource) Read(ctx context.Context, req datasource.ReadReque
 	}
 
 	// Set state
+	// Keep the workspace the user asked about even if the API reports it in another form.
+	if !configWorkspaceID.IsNull() && !configWorkspaceID.IsUnknown() {
+		state.WorkspaceID = configWorkspaceID
+	}
 	diags := resp.State.Set(ctx, &state)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {

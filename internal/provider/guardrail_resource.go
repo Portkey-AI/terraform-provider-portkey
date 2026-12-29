@@ -218,6 +218,11 @@ func (r *guardrailResource) Read(ctx context.Context, req resource.ReadRequest, 
 	// Get refreshed guardrail value from Portkey
 	guardrail, err := r.client.GetGuardrail(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.Slug.ValueString())
 	if err != nil {
+		// Deleted outside Terraform: drop it from state so the next plan recreates it.
+		if client.IsMissing(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError(
 			"Error Reading Portkey Guardrail",
 			"Could not read Portkey guardrail slug "+state.Slug.ValueString()+": "+err.Error(),
@@ -409,8 +414,14 @@ func (r *guardrailResource) preserveJSONFormatting(oldJSON, newJSON string) type
 	return types.StringValue(newJSON)
 }
 
-// preserveChecksFormatting handles is_enabled normalization for guardrail checks
-// The API may omit is_enabled when it's true (the default), but the user may have explicitly set it
+// preserveChecksFormatting keeps the user's own formatting of guardrail checks
+// when the API's version differs only in ways the API introduces itself:
+//   - is_enabled: the API may omit it when true (the default), but the user may
+//     have set it explicitly;
+//   - parameters.failOnError: the API fills it in when omitted (see
+//     dropServerAddedFailOnError).
+//
+// Anything else that differs is a real change and the API's value is returned.
 func (r *guardrailResource) preserveChecksFormatting(oldJSON, newJSON string) types.String {
 	if oldJSON == "" {
 		return types.StringValue(newJSON)
@@ -438,6 +449,7 @@ func (r *guardrailResource) preserveChecksFormatting(oldJSON, newJSON string) ty
 
 	normalizeChecks(oldChecks)
 	normalizeChecks(newChecks)
+	dropServerAddedFailOnError(oldChecks, newChecks)
 
 	oldBytes, _ := json.Marshal(oldChecks)
 	newBytes, _ := json.Marshal(newChecks)
@@ -447,4 +459,34 @@ func (r *guardrailResource) preserveChecksFormatting(oldJSON, newJSON string) ty
 	}
 
 	return types.StringValue(newJSON)
+}
+
+// dropServerAddedFailOnError removes what the API adds to checks on its own,
+// wherever the user's checks did not set it: parameters.failOnError and, for a
+// check written without any parameters, the "parameters" object that only holds
+// it. The server stores true when a check is created without it, stores nothing
+// when one is updated without it, and reports a missing value as false when it
+// is read back. Left in, Terraform would report a diff or reject the apply as
+// an inconsistent result. A value the user did set is kept and still compared.
+//
+// Note this also hides the server's flip: after an update that omits
+// failOnError the guardrail reads back as false (failing open) with no
+// Terraform diff. Set failOnError explicitly in the check if fail-closed
+// behaviour matters. The real fix belongs in the API (apply the create default
+// on update, or keep the stored value).
+func dropServerAddedFailOnError(userChecks, apiChecks []map[string]interface{}) {
+	for i, api := range apiChecks {
+		apiParams, ok := api["parameters"].(map[string]interface{})
+		if !ok || i >= len(userChecks) {
+			continue
+		}
+		userParams, userHadParams := userChecks[i]["parameters"].(map[string]interface{})
+		if _, userSet := userParams["failOnError"]; userSet {
+			continue
+		}
+		delete(apiParams, "failOnError")
+		if len(apiParams) == 0 && !userHadParams {
+			delete(api, "parameters")
+		}
+	}
 }

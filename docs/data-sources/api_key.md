@@ -19,6 +19,11 @@ Fetches a Portkey API Key by ID.
 
 - `id` (String) API Key identifier (UUID).
 
+### Optional
+
+- `sub_type` (String) Sub-type of API key: 'service' or 'user'. Required with Prisma AIRS authentication. Not used, and cannot be set, with a Portkey API key.
+- `workspace_id` (String) Workspace ID for workspace-level keys. Required with Prisma AIRS authentication, where lookups are scoped to a workspace (use the workspace UUID). Not used, and cannot be set, with a Portkey API key.
+
 ### Read-Only
 
 - `alert_emails` (List of String) List of email addresses that receive alerts for this API key.
@@ -30,12 +35,10 @@ Fetches a Portkey API Key by ID.
 - `rate_limits` (Attributes List) Rate limits for this API key. (see [below for nested schema](#nestedatt--rate_limits))
 - `scopes` (List of String) List of permission scopes for this API key.
 - `status` (String) Status of the API key (active, exhausted).
-- `sub_type` (String) Sub-type of API key: 'service' or 'user'.
 - `type` (String) Type of API key: 'organisation' or 'workspace'.
 - `updated_at` (String) Timestamp when the API key was last updated.
 - `usage_limits` (Attributes) Usage limits for this API key. (see [below for nested schema](#nestedatt--usage_limits))
 - `user_id` (String) User ID for user-type keys.
-- `workspace_id` (String) Workspace ID for workspace-level keys.
 
 <a id="nestedatt--rate_limits"></a>
 ### Nested Schema for `rate_limits`

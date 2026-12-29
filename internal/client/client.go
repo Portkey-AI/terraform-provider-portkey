@@ -87,6 +87,14 @@ func NewClientWithConfig(cfg ClientConfig) (*Client, error) {
 		return nil, fmt.Errorf("base URL cannot be empty")
 	}
 
+	retryMax := defaultRetryMax
+	if cfg.MaxRetries != nil {
+		retryMax = *cfg.MaxRetries
+		if retryMax < 0 {
+			retryMax = 0
+		}
+	}
+
 	var (
 		mode Mode
 		auth authenticator
@@ -115,17 +123,9 @@ func NewClientWithConfig(cfg ClientConfig) (*Client, error) {
 			return nil, err
 		}
 		mode = ModeAIRS
-		auth = newServiceAccountAuth(cfg.ClientID, cfg.ClientSecret, cfg.TSGID, authURL)
+		auth = newServiceAccountAuth(cfg.ClientID, cfg.ClientSecret, cfg.TSGID, authURL, retryMax)
 	default:
 		return nil, fmt.Errorf("API key cannot be empty")
-	}
-
-	retryMax := defaultRetryMax
-	if cfg.MaxRetries != nil {
-		retryMax = *cfg.MaxRetries
-		if retryMax < 0 {
-			retryMax = 0
-		}
 	}
 
 	retryClient := retryablehttp.NewClient()
@@ -985,19 +985,43 @@ func (c *Client) GetIntegration(ctx context.Context, slug string) (*Integration,
 
 // ListIntegrations retrieves all integrations
 func (c *Client) ListIntegrations(ctx context.Context) ([]Integration, error) {
-	respBody, err := c.doRequest(ctx, http.MethodGet, "/integrations", nil)
-	if err != nil {
-		return nil, err
-	}
+	// The API returns at most one page (100 by default) per request and reports
+	// the overall total, so follow pages until everything has been collected.
+	const pageSize = 100
+	const maxPages = 1000 // guard against a server that never reports an end
 
-	var response struct {
-		Data []Integration `json:"data"`
-	}
-	if err := json.Unmarshal(respBody, &response); err != nil {
-		return nil, fmt.Errorf("error unmarshaling response: %w", err)
-	}
+	var all []Integration
+	var firstOfPrevious string
+	for page := 0; page < maxPages; page++ {
+		respBody, err := c.doRequest(ctx, http.MethodGet,
+			fmt.Sprintf("/integrations?page_size=%d&current_page=%d", pageSize, page), nil)
+		if err != nil {
+			return nil, err
+		}
 
-	return response.Data, nil
+		var response struct {
+			Total *int          `json:"total"`
+			Data  []Integration `json:"data"`
+		}
+		if err := json.Unmarshal(respBody, &response); err != nil {
+			return nil, fmt.Errorf("error unmarshaling response: %w", err)
+		}
+
+		// A server that ignores current_page answers every request with the same
+		// page; stop rather than collect it a thousand times over.
+		if page > 0 && len(response.Data) > 0 && response.Data[0].ID == firstOfPrevious {
+			return nil, fmt.Errorf("listing integrations: the server returned the same page twice (page %d); it may not support pagination", page)
+		}
+		if len(response.Data) > 0 {
+			firstOfPrevious = response.Data[0].ID
+		}
+
+		all = append(all, response.Data...)
+		if len(response.Data) < pageSize || (response.Total != nil && len(all) >= *response.Total) {
+			return all, nil
+		}
+	}
+	return nil, fmt.Errorf("listing integrations did not finish after %d pages", maxPages)
 }
 
 // UpdateIntegration updates an integration

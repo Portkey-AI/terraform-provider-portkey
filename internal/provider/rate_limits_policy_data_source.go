@@ -61,7 +61,8 @@ func (d *rateLimitsPolicyDataSource) Schema(_ context.Context, _ datasource.Sche
 				Computed:    true,
 			},
 			"workspace_id": schema.StringAttribute{
-				Description: "Workspace ID the policy belongs to.",
+				Description: "Workspace ID the policy belongs to. Required with Prisma AIRS authentication, where lookups are scoped to a workspace (use the workspace UUID). Not used, and cannot be set, with a Portkey API key.",
+				Optional:    true,
 				Computed:    true,
 			},
 			"conditions": schema.StringAttribute{
@@ -128,7 +129,11 @@ func (d *rateLimitsPolicyDataSource) Read(ctx context.Context, req datasource.Re
 		return
 	}
 
-	policy, err := d.client.GetRateLimitsPolicy(ctx, state.ID.ValueString())
+	if !checkDataSourceScope(d.client, "portkey_rate_limits_policy", state.WorkspaceID, nil, true, &resp.Diagnostics) {
+		return
+	}
+	configWorkspaceID := state.WorkspaceID
+	policy, err := d.client.GetRateLimitsPolicy(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.ID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Unable to Read Portkey Rate Limits Policy",
@@ -171,6 +176,10 @@ func (d *rateLimitsPolicyDataSource) Read(ctx context.Context, req datasource.Re
 	}
 
 	// Set state
+	// Keep the workspace the user asked about even if the API reports it in another form.
+	if !configWorkspaceID.IsNull() && !configWorkspaceID.IsUnknown() {
+		state.WorkspaceID = configWorkspaceID
+	}
 	diags := resp.State.Set(ctx, &state)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {

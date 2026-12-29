@@ -130,6 +130,7 @@ func (r *organisationDefaultsResource) Configure(_ context.Context, req resource
 		return
 	}
 	r.client = c
+	rejectOnAIRS(c, "portkey_organisation_defaults", "The Prisma AIRS Admin API has no organisation defaults endpoint.", &resp.Diagnostics)
 }
 
 func (r *organisationDefaultsResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {

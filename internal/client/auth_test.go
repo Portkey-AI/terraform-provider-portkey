@@ -194,7 +194,7 @@ func TestDoRequest_SendsCredentialForMode(t *testing.T) {
 	ts := newTokenServer(t, 900, http.StatusOK)
 
 	pk, _ := NewClientWithConfig(ClientConfig{BaseURL: api.URL, APIKey: "k"})
-	if _, err := pk.doRequest(context.Background(), http.MethodGet, "/x", nil); err != nil {
+	if _, err := pk.doRequest(context.Background(), http.MethodGet, "/secret-references", nil); err != nil {
 		t.Fatal(err)
 	}
 	if gotKey != "k" || gotAuth != "" {
@@ -202,7 +202,7 @@ func TestDoRequest_SendsCredentialForMode(t *testing.T) {
 	}
 
 	airs, _ := NewClientWithConfig(ClientConfig{BaseURL: api.URL, ClientID: "a", ClientSecret: "b", TSGID: "1", AuthURL: ts.URL})
-	if _, err := airs.doRequest(context.Background(), http.MethodGet, "/x", nil); err != nil {
+	if _, err := airs.doRequest(context.Background(), http.MethodGet, "/secret-references", nil); err != nil {
 		t.Fatal(err)
 	}
 	if gotKey != "" || gotAuth != "Bearer tok-1" {

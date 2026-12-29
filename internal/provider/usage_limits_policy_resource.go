@@ -251,7 +251,7 @@ func (r *usageLimitsPolicyResource) Create(ctx context.Context, req resource.Cre
 	}
 
 	// Fetch the full policy details
-	policy, err := r.client.GetUsageLimitsPolicy(ctx, createResp.ID)
+	policy, err := r.client.GetUsageLimitsPolicy(inWorkspace(ctx, plan.WorkspaceID.ValueString()), createResp.ID)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error reading policy after creation",
@@ -290,7 +290,7 @@ func (r *usageLimitsPolicyResource) Read(ctx context.Context, req resource.ReadR
 	}
 
 	// Get refreshed policy value from Portkey
-	policy, err := r.client.GetUsageLimitsPolicy(ctx, state.ID.ValueString())
+	policy, err := r.client.GetUsageLimitsPolicy(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.ID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error Reading Portkey Usage Limits Policy",
@@ -371,7 +371,7 @@ func (r *usageLimitsPolicyResource) Update(ctx context.Context, req resource.Upd
 		updateReq.PeriodicResetDays = nullableJSON(plan.PeriodicResetDays.IsNull() || plan.PeriodicResetDays.IsUnknown(), plan.PeriodicResetDays.ValueInt64())
 	}
 
-	policy, err := r.client.UpdateUsageLimitsPolicy(ctx, state.ID.ValueString(), updateReq)
+	policy, err := r.client.UpdateUsageLimitsPolicy(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.ID.ValueString(), updateReq)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error Updating Portkey Usage Limits Policy",
@@ -409,7 +409,7 @@ func (r *usageLimitsPolicyResource) Delete(ctx context.Context, req resource.Del
 	}
 
 	// Delete existing policy
-	err := r.client.DeleteUsageLimitsPolicy(ctx, state.ID.ValueString())
+	err := r.client.DeleteUsageLimitsPolicy(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.ID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error Deleting Portkey Usage Limits Policy",
@@ -421,7 +421,8 @@ func (r *usageLimitsPolicyResource) Delete(ctx context.Context, req resource.Del
 
 // ImportState imports the resource state.
 func (r *usageLimitsPolicyResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	// "<workspace_id>:<policy id>", or just the policy id where the workspace is not needed.
+	importWorkspaceScoped(ctx, r.client, req, resp, "id", "policy id", true)
 }
 
 // mapPolicyToState maps a UsageLimitsPolicy API response to the Terraform state model

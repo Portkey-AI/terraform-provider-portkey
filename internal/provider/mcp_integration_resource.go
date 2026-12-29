@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -221,7 +220,7 @@ func (r *mcpIntegrationResource) Create(ctx context.Context, req resource.Create
 	}
 
 	// Fetch full details
-	integration, err := r.client.GetMcpIntegration(ctx, createResp.ID)
+	integration, err := r.client.GetMcpIntegration(inWorkspace(ctx, plan.WorkspaceID.ValueString()), createResp.ID)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error reading MCP integration",
@@ -245,7 +244,7 @@ func (r *mcpIntegrationResource) Read(ctx context.Context, req resource.ReadRequ
 		return
 	}
 
-	integration, err := r.client.GetMcpIntegration(ctx, state.ID.ValueString())
+	integration, err := r.client.GetMcpIntegration(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.ID.ValueString())
 	if err != nil {
 		if strings.Contains(err.Error(), "404") {
 			resp.State.RemoveResource(ctx)
@@ -303,7 +302,7 @@ func (r *mcpIntegrationResource) Update(ctx context.Context, req resource.Update
 		updateReq.Configurations = configurations
 	}
 
-	integration, err := r.client.UpdateMcpIntegration(ctx, plan.ID.ValueString(), updateReq)
+	integration, err := r.client.UpdateMcpIntegration(inWorkspace(ctx, plan.WorkspaceID.ValueString()), plan.ID.ValueString(), updateReq)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error Updating MCP Integration",
@@ -334,7 +333,7 @@ func (r *mcpIntegrationResource) Delete(ctx context.Context, req resource.Delete
 		return
 	}
 
-	err := r.client.DeleteMcpIntegration(ctx, state.ID.ValueString())
+	err := r.client.DeleteMcpIntegration(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.ID.ValueString())
 	if err != nil {
 		if strings.Contains(err.Error(), "404") {
 			return
@@ -349,7 +348,8 @@ func (r *mcpIntegrationResource) Delete(ctx context.Context, req resource.Delete
 
 // ImportState imports the resource state.
 func (r *mcpIntegrationResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	// "<workspace_id>:<integration id>", or just the integration id where the workspace is not needed.
+	importWorkspaceScoped(ctx, r.client, req, resp, "id", "integration id", false)
 }
 
 // mapMcpIntegrationToState maps a client McpIntegration to the resource model

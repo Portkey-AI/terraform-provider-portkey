@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
@@ -185,7 +184,7 @@ func (r *configResource) Create(ctx context.Context, req resource.CreateRequest,
 	}
 
 	// Fetch the full config details
-	config, err := r.client.GetConfig(ctx, createResp.Slug)
+	config, err := r.client.GetConfig(inWorkspace(ctx, plan.WorkspaceID.ValueString()), createResp.Slug)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error reading config after creation",
@@ -230,7 +229,7 @@ func (r *configResource) Read(ctx context.Context, req resource.ReadRequest, res
 	}
 
 	// Get refreshed config value from Portkey
-	config, err := r.client.GetConfig(ctx, state.Slug.ValueString())
+	config, err := r.client.GetConfig(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.Slug.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error Reading Portkey Config",
@@ -336,7 +335,7 @@ func (r *configResource) Update(ctx context.Context, req resource.UpdateRequest,
 		Config: configMap,
 	}
 
-	_, err := r.client.UpdateConfig(ctx, state.Slug.ValueString(), updateReq)
+	_, err := r.client.UpdateConfig(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.Slug.ValueString(), updateReq)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error Updating Portkey Config",
@@ -346,7 +345,7 @@ func (r *configResource) Update(ctx context.Context, req resource.UpdateRequest,
 	}
 
 	// Fetch updated config details
-	config, err := r.client.GetConfig(ctx, state.Slug.ValueString())
+	config, err := r.client.GetConfig(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.Slug.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error reading config after update",
@@ -386,7 +385,7 @@ func (r *configResource) Delete(ctx context.Context, req resource.DeleteRequest,
 	}
 
 	// Delete existing config
-	err := r.client.DeleteConfig(ctx, state.Slug.ValueString())
+	err := r.client.DeleteConfig(inWorkspace(ctx, state.WorkspaceID.ValueString()), state.Slug.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error Deleting Portkey Config",
@@ -398,6 +397,6 @@ func (r *configResource) Delete(ctx context.Context, req resource.DeleteRequest,
 
 // ImportState imports the resource state.
 func (r *configResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	// Import by slug
-	resource.ImportStatePassthroughID(ctx, path.Root("slug"), req, resp)
+	// "<workspace_id>:<config slug>", or just the config slug where the workspace is not needed.
+	importWorkspaceScoped(ctx, r.client, req, resp, "slug", "config slug", true)
 }

@@ -33,3 +33,15 @@ Manages a Portkey config. Configs define routing rules, caching, retry policies,
 - `status` (String) Status of the config (active, archived).
 - `updated_at` (String) Timestamp when the config was last updated.
 - `version_id` (String) Current version ID of the config.
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Portkey: import using the config slug
+terraform import portkey_config.example <config-slug>
+
+# Prisma AIRS: configs live in a workspace, so give the workspace UUID first
+terraform import portkey_config.example <workspace-id>:<config-slug>
+```

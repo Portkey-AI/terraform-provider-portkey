@@ -34,3 +34,15 @@ Manages a Portkey rate limits policy. Controls the rate of requests or tokens co
 - `id` (String) Policy identifier (UUID).
 - `status` (String) Status of the policy (active, archived).
 - `updated_at` (String) Timestamp when the policy was last updated.
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Portkey: import using the policy ID
+terraform import portkey_rate_limits_policy.example <policy-id>
+
+# Prisma AIRS: give the workspace UUID first
+terraform import portkey_rate_limits_policy.example <workspace-id>:<policy-id>
+```

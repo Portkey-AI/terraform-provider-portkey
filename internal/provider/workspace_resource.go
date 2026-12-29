@@ -786,6 +786,12 @@ func (r *workspaceResource) ModifyPlan(ctx context.Context, req resource.ModifyP
 			stateName = types.StringValue(stripIconPrefix(state.Name.ValueString(), icon))
 		}
 	}
+	// The reverse: dropping a managed icon from the configuration leaves the
+	// icon on the workspace and puts its prefix back in the name Terraform sees
+	// ("team" with icon 🧪 becomes "🧪 team"). That is a change of representation.
+	if icon := state.Icon.ValueString(); icon != "" && plan.Icon.IsNull() && plan.Name.ValueString() == icon+" "+state.Name.ValueString() {
+		stateName = plan.Name
+	}
 	for _, f := range []struct {
 		attr        string
 		plan, state types.String

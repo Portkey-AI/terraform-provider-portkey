@@ -317,6 +317,36 @@ func TestWorkspaceResource_AIRS_ModifyPlan_AdoptingTheIconOfAnImportedWorkspace(
 	}
 }
 
+// Dropping a managed icon from the configuration keeps the icon on the
+// workspace and brings its prefix back into the name. That is a change of
+// representation, not a rename.
+func TestWorkspaceResource_AIRS_ModifyPlan_DroppingAManagedIcon(t *testing.T) {
+	str := func(v string) tftypes.Value { return tftypes.NewValue(tftypes.String, v) }
+	null := tftypes.NewValue(tftypes.String, nil)
+	r, sresp := newWorkspaceResource(airsClientFailingOnRequests(t))
+	object := func(name string, icon tftypes.Value) tftypes.Value {
+		return workspaceRaw(t, sresp, map[string]tftypes.Value{"id": str("w"), "name": str(name), "description": str("d"), "icon": icon})
+	}
+	rejected := func(name string) bool {
+		req := resource.ModifyPlanRequest{
+			State: tfsdk.State{Schema: sresp.Schema, Raw: object("team", str("🧪"))},
+			Plan:  tfsdk.Plan{Schema: sresp.Schema, Raw: object(name, null)},
+		}
+		resp := &resource.ModifyPlanResponse{Plan: req.Plan}
+		r.ModifyPlan(context.Background(), req, resp)
+		return resp.Diagnostics.HasError()
+	}
+	if rejected("🧪 team") {
+		t.Error("removing icon and writing the prefixed name describes the same workspace")
+	}
+	if !rejected("🧪 other") {
+		t.Error("a different name is still a rename")
+	}
+	if !rejected("🔥 team") {
+		t.Error("a different emoji is not the icon the workspace has")
+	}
+}
+
 // A description cleared outside Terraform must not linger in state: the API
 // reports it empty, and keeping the old value would hide that and, on AIRS,
 // leave a plan that cannot be made to match.

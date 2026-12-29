@@ -3,7 +3,6 @@ package provider
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -218,7 +217,7 @@ func (r *promptCollectionResource) Read(ctx context.Context, req resource.ReadRe
 	collection, err := r.client.GetPromptCollection(ctx, state.ID.ValueString())
 	if err != nil {
 		// Check if it's a 404 (not found) - resource was deleted outside Terraform
-		if strings.Contains(err.Error(), "404") {
+		if client.IsMissing(err) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -298,7 +297,7 @@ func (r *promptCollectionResource) Delete(ctx context.Context, req resource.Dele
 	err := r.client.DeletePromptCollection(ctx, state.ID.ValueString())
 	if err != nil {
 		// If already deleted externally, consider it success
-		if strings.Contains(err.Error(), "404") {
+		if client.IsMissing(err) {
 			return
 		}
 		resp.Diagnostics.AddError(

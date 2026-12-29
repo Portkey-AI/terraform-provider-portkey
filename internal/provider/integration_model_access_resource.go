@@ -273,7 +273,7 @@ func (r *integrationModelAccessResource) Read(ctx context.Context, req resource.
 	model, err := r.client.GetIntegrationModel(ctx, state.IntegrationID.ValueString(), state.ModelSlug.ValueString())
 	if err != nil {
 		// Check if this is a "not found" error - if so, remove from state
-		if strings.Contains(err.Error(), "not found") {
+		if client.IsGone(err) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -358,7 +358,7 @@ func (r *integrationModelAccessResource) Delete(ctx context.Context, req resourc
 	model, err := r.client.GetIntegrationModel(ctx, state.IntegrationID.ValueString(), state.ModelSlug.ValueString())
 	if err != nil {
 		// If not found, resource is already gone - success
-		if strings.Contains(err.Error(), "not found") {
+		if client.IsGone(err) {
 			return
 		}
 		resp.Diagnostics.AddError(
@@ -373,7 +373,7 @@ func (r *integrationModelAccessResource) Delete(ctx context.Context, req resourc
 		err = r.client.DeleteIntegrationModels(ctx, state.IntegrationID.ValueString(), []string{state.ModelSlug.ValueString()})
 		if err != nil {
 			// If not found during delete, resource is already gone - success
-			if strings.Contains(err.Error(), "not found") {
+			if client.IsGone(err) {
 				return
 			}
 			resp.Diagnostics.AddError(
@@ -392,7 +392,7 @@ func (r *integrationModelAccessResource) Delete(ctx context.Context, req resourc
 		err = r.client.UpdateIntegrationModel(ctx, state.IntegrationID.ValueString(), modelReq)
 		if err != nil {
 			// If not found during disable, resource is already gone - success
-			if strings.Contains(err.Error(), "not found") {
+			if client.IsGone(err) {
 				return
 			}
 			resp.Diagnostics.AddError(

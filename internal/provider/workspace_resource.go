@@ -772,12 +772,19 @@ func (r *workspaceResource) ModifyPlan(ctx context.Context, req resource.ModifyP
 	// An imported workspace that already has an icon reports a name carrying the
 	// emoji prefix, and state keeps that name until icon management is opted in
 	// to. Opting in (configuring the icon) is not a rename, so compare the names
-	// without the icon the plan now declares. Only then: once the icon is in
-	// state, Read has already stripped the prefix, and stripping again would
+	// without the icon the plan now declares, but only if that is the icon the
+	// workspace really has: a name that merely starts with the same emoji, on a
+	// workspace with no icon, keeps it. Only when state has no icon: once it is
+	// in state, Read has already stripped the prefix, and stripping again would
 	// mistake an emoji that is part of the real name for one.
 	stateName := state.Name
 	if state.Icon.IsNull() && !plan.Icon.IsNull() && !plan.Icon.IsUnknown() && plan.Icon.ValueString() != "" {
-		stateName = types.StringValue(stripIconPrefix(state.Name.ValueString(), plan.Icon.ValueString()))
+		icon := plan.Icon.ValueString()
+		// If the workspace cannot be read here, assume the planned icon is its
+		// icon; Read reports the real problem.
+		if ws, err := r.client.GetWorkspace(ctx, state.ID.ValueString()); err != nil || ws.Icon == icon {
+			stateName = types.StringValue(stripIconPrefix(state.Name.ValueString(), icon))
+		}
 	}
 	for _, f := range []struct {
 		attr        string

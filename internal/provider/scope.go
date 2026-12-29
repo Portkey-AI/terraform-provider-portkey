@@ -111,7 +111,11 @@ func checkDataSourceScope(c *client.Client, dataSource string, workspaceID types
 	set := func(v types.String) bool { return !v.IsNull() && !v.IsUnknown() && v.ValueString() != "" }
 
 	if c.Mode != client.ModeAIRS {
-		if set(workspaceID) || (subType != nil && set(*subType)) {
+		// Any value the user wrote counts, including "": the data sources keep
+		// what was configured, so an empty string would replace the workspace or
+		// sub type the API reported with nothing.
+		given := func(v types.String) bool { return !v.IsNull() && !v.IsUnknown() }
+		if given(workspaceID) || (subType != nil && given(*subType)) {
 			diags.AddError(
 				"workspace_id and sub_type are only used with Prisma AIRS",
 				dataSource+" ignores workspace_id and sub_type when authenticating with a Portkey API key, so they cannot be set. Remove them.",

@@ -154,7 +154,15 @@ func TestWorkspaceResource_AIRS_ModifyPlan(t *testing.T) {
 	existing := object(str("tf-test"), str("Terraform Tests"), null)
 
 	run := func(airs bool, state, plan tftypes.Value) *resource.ModifyPlanResponse {
-		c := airsClientFailingOnRequests(t)
+		// Adopting an icon looks the workspace up to see which icon it really
+		// has; nothing else in these cases reaches the API.
+		c, _ := airsServing(t, func(r *http.Request) (int, string) {
+			if r.Method != http.MethodGet {
+				t.Errorf("unexpected API request: %s %s", r.Method, r.URL)
+			}
+			return 200, `{"id":"w","name":"tf-test","slug":"ws","description":"Terraform Tests",` +
+				`"created_at":"2026-01-01T00:00:00.000Z","last_updated_at":"2026-01-01T00:00:00.000Z","is_default":0}`
+		})
 		if !airs {
 			c, _ = client.NewClient("https://x", "k")
 		}
@@ -256,21 +264,26 @@ func TestWorkspaceResource_AIRS_DestroyWarningSaysWhenForceDeleteWasIgnored(t *t
 
 // An imported workspace that already has an icon reports its name with the
 // emoji prefix, and state keeps that name until the user opts in to icon
-// management. Opting in is not a rename.
+// management. Opting in is not a rename. Whether the prefix is the icon is
+// decided by the icon the API reports, not the one in the plan.
 func TestWorkspaceResource_AIRS_ModifyPlan_AdoptingTheIconOfAnImportedWorkspace(t *testing.T) {
 	str := func(v string) tftypes.Value { return tftypes.NewValue(tftypes.String, v) }
 	null := tftypes.NewValue(tftypes.String, nil)
 
-	r, sresp := newWorkspaceResource(airsClientFailingOnRequests(t))
-	object := func(name, icon tftypes.Value) tftypes.Value {
-		return workspaceRaw(t, sresp, map[string]tftypes.Value{"id": str("w"), "name": name, "description": str("d"), "icon": icon})
-	}
-	// As imported: the API's name carries the icon, and the icon is not in state.
-	imported := object(str("🧪 team"), null)
-
-	plan := func(name, icon tftypes.Value) bool { // reports whether it was rejected
+	// plan reports whether the update was rejected, for a workspace the API
+	// says has apiIcon.
+	plan := func(apiIcon string, name, icon tftypes.Value) bool {
+		c, _ := airsServing(t, func(*http.Request) (int, string) {
+			return 200, `{"id":"w","name":"🧪 team","slug":"ws","icon":"` + apiIcon + `","description":"d",` +
+				`"created_at":"2026-01-01T00:00:00.000Z","last_updated_at":"2026-01-01T00:00:00.000Z","is_default":0}`
+		})
+		r, sresp := newWorkspaceResource(c)
+		object := func(name, icon tftypes.Value) tftypes.Value {
+			return workspaceRaw(t, sresp, map[string]tftypes.Value{"id": str("w"), "name": name, "description": str("d"), "icon": icon})
+		}
+		// As imported: the name is exactly what the API reported, and no icon is in state.
 		req := resource.ModifyPlanRequest{
-			State: tfsdk.State{Schema: sresp.Schema, Raw: imported},
+			State: tfsdk.State{Schema: sresp.Schema, Raw: object(str("🧪 team"), null)},
 			Plan:  tfsdk.Plan{Schema: sresp.Schema, Raw: object(name, icon)},
 		}
 		resp := &resource.ModifyPlanResponse{Plan: req.Plan}
@@ -278,20 +291,29 @@ func TestWorkspaceResource_AIRS_ModifyPlan_AdoptingTheIconOfAnImportedWorkspace(
 		return resp.Diagnostics.HasError()
 	}
 
-	if plan(str("team"), str("🧪")) {
+	// The workspace really has the icon 🧪.
+	if plan("🧪", str("team"), str("🧪")) {
 		t.Error("name = \"team\" with icon = \"🧪\" only adopts the icon of a workspace called \"🧪 team\"; it is not a rename")
 	}
-	if !plan(str("other"), str("🧪")) {
+	if !plan("🧪", str("other"), str("🧪")) {
 		t.Error("a different name with the icon is still a rename and must be rejected")
 	}
-	if plan(str("🧪 team"), null) {
+	if plan("🧪", str("🧪 team"), null) {
 		t.Error("leaving the name as imported, with no icon configured, is no change")
 	}
-	if !plan(str("team"), null) {
+	if !plan("🧪", str("team"), null) {
 		t.Error("without an icon in the plan the prefixed name is the name, so \"team\" is a rename")
 	}
-	if !plan(str("team"), str("🔥")) {
+	if !plan("🧪", str("team"), str("🔥")) {
 		t.Error("a different icon does not account for the prefix, so this is a rename")
+	}
+
+	// The workspace has no icon: the emoji is just the start of its name.
+	if plan("", str("🧪 team"), str("🧪")) {
+		t.Error("setting only the icon of a workspace named \"🧪 team\" that has no icon must be accepted")
+	}
+	if !plan("", str("team"), str("🧪")) {
+		t.Error("\"team\" is a rename of a workspace named \"🧪 team\" that has no icon, and AIRS would ignore it")
 	}
 }
 

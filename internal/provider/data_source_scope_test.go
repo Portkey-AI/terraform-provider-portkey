@@ -224,21 +224,25 @@ func TestAPIKeyDataSource_PortkeyRejectsSubTypeAlone(t *testing.T) {
 	}
 }
 
-// An empty string is the same as not set: it must not trip the Portkey-mode
-// rejection, and with AIRS it counts as missing.
-func TestDataSources_EmptyWorkspaceIDCountsAsUnset(t *testing.T) {
+// With Prisma AIRS an empty string counts as missing. With a Portkey API key
+// it is still a value the user wrote, and the data sources would keep it in
+// place of what the API reports, so it is rejected like any other.
+func TestDataSources_EmptyWorkspaceID(t *testing.T) {
 	build := func(c *client.Client) datasource.DataSource { return &configDataSource{client: c} }
 	resp, reqs := dsRun(t, build, false, map[string]string{"slug": "pc-x", "workspace_id": ""}, "")
-	for _, d := range resp.Diagnostics {
-		if strings.Contains(d.Summary(), "only used with Prisma AIRS") {
-			t.Errorf("an empty workspace_id must not be rejected on Portkey: %v", d)
-		}
-	}
-	if len(reqs) == 0 || reqs[0] != "GET /configs/pc-x" {
-		t.Errorf("requests = %v, want the plain Portkey lookup", reqs)
+	if !resp.Diagnostics.HasError() || !strings.Contains(resp.Diagnostics[0].Summary(), "only used with Prisma AIRS") || len(reqs) != 0 {
+		t.Errorf("an empty workspace_id must be rejected on Portkey: %v / %v", resp.Diagnostics, reqs)
 	}
 	resp, reqs = dsRun(t, build, true, map[string]string{"slug": "pc-x", "workspace_id": ""}, "")
 	if !resp.Diagnostics.HasError() || !strings.Contains(resp.Diagnostics[0].Summary(), "workspace_id is required") || len(reqs) != 0 {
 		t.Errorf("on AIRS an empty workspace_id is missing: %v / %v", resp.Diagnostics, reqs)
+	}
+}
+
+func TestAPIKeyDataSource_PortkeyRejectsEmptySubType(t *testing.T) {
+	build := func(c *client.Client) datasource.DataSource { return &apiKeyDataSource{client: c} }
+	resp, reqs := dsRun(t, build, false, map[string]string{"id": "k1", "sub_type": ""}, "")
+	if !resp.Diagnostics.HasError() || !strings.Contains(resp.Diagnostics[0].Summary(), "only used with Prisma AIRS") || len(reqs) != 0 {
+		t.Errorf("an empty sub_type must be rejected on Portkey: %v / %v", resp.Diagnostics, reqs)
 	}
 }

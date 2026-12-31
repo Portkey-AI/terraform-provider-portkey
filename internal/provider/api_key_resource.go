@@ -283,6 +283,11 @@ func (r *apiKeyResource) ModifyPlan(ctx context.Context, req resource.ModifyPlan
 	//    new — i.e. config=true but the prior state did NOT already have true.
 	//    During a no-op non-refresh plan (config=true, state=true after apply),
 	//    we must NOT set Unknown or Terraform reports "non-refresh plan not empty".
+	//
+	//    The API also sets last_reset_at when usage_limits are added or changed,
+	//    so mark it Unknown in that case too. Otherwise UseStateForUnknown keeps
+	//    the prior value (often null) and the apply fails with "inconsistent
+	//    result after apply".
 	// -------------------------------------------------------------------------
 	resetTriggered := !config.ResetUsage.IsNull() && !config.ResetUsage.IsUnknown() && config.ResetUsage.ValueBool()
 	if resetTriggered && hasPriorState &&
@@ -290,7 +295,8 @@ func (r *apiKeyResource) ModifyPlan(ctx context.Context, req resource.ModifyPlan
 		// Reset was already in state from a previous apply — not a new trigger.
 		resetTriggered = false
 	}
-	if resetTriggered {
+	usageLimitsChanged := hasPriorState && apiKeyUsageLimitsChanged(config.UsageLimits, priorState.UsageLimits)
+	if resetTriggered || usageLimitsChanged {
 		resp.Plan.SetAttribute(ctx, path.Root("last_reset_at"), types.StringUnknown())
 	}
 
@@ -395,6 +401,27 @@ func (r *apiKeyResource) ModifyPlan(ctx context.Context, req resource.ModifyPlan
 			resp.Plan.SetAttribute(ctx, path.Root("key_transition_expires_at"), types.StringUnknown())
 		}
 	}
+}
+
+// apiKeyUsageLimitsChanged reports whether the configured usage_limits differ
+// from the prior state: added, removed, or any user-set field changed.
+// next_usage_reset_at is Computed, so it only counts when the user sets it.
+func apiKeyUsageLimitsChanged(config, prior types.Object) bool {
+	if config.IsUnknown() {
+		return true
+	}
+	if config.IsNull() || prior.IsNull() {
+		return config.IsNull() != prior.IsNull()
+	}
+	cAttrs := config.Attributes()
+	pAttrs := prior.Attributes()
+	for _, name := range []string{"type", "credit_limit", "alert_threshold", "periodic_reset", "periodic_reset_days"} {
+		if !cAttrs[name].Equal(pAttrs[name]) {
+			return true
+		}
+	}
+	next := cAttrs["next_usage_reset_at"]
+	return !next.IsNull() && !next.Equal(pAttrs["next_usage_reset_at"])
 }
 
 // Schema defines the schema for the resource.
